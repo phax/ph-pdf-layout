@@ -18,6 +18,7 @@ package com.helger.pdflayout.element.table;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -119,6 +120,39 @@ public final class PLTableTest
       final String sAll = new PDFTextStripper ().getText (aDoc);
       assertTrue (sAll.contains ("Row 0"));
       assertTrue (sAll.contains ("Value 149"));
+    }
+  }
+
+  @Test
+  public void testIssue30_ContinuedTableTopBorderDoesNotModifyOriginalRows () throws PDFCreationException, IOException
+  {
+    final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);
+    final PLTable aTable = PLTable.createWithEvenlySizedColumns (2);
+    for (int i = 0; i < 150; ++i)
+      aTable.addAndReturnRow (new PLTableCell (new PLText ("Row " + i, r10)),
+                              new PLTableCell (new PLText ("Value " + i, r10))).setVertSplittable (false);
+    EPLTableGridType.FULL.applyGridToTable (aTable, new BorderStyleSpec (PLColor.RED));
+
+    final PLPageSet aPS1 = new PLPageSet (PDRectangle.A4);
+    aPS1.addElement (aTable);
+    final PageLayoutPDF aPageLayout = new PageLayoutPDF ();
+    aPageLayout.addPageSet (aPS1);
+
+    final NonBlockingByteArrayOutputStream aBAOS = new NonBlockingByteArrayOutputStream ();
+    aPageLayout.renderTo (aBAOS);
+    try (final PDDocument aDoc = Loader.loadPDF (aBAOS.toByteArray ()))
+    {
+      assertTrue (aDoc.getNumberOfPages () >= 3);
+      assertTrue (new PDFTextStripper ().getText (aDoc).contains ("Value 149"));
+    }
+
+    // The continued tables use copies of their first rows - the rows of the original table are
+    // unchanged
+    assertNotNull (aTable.getRowAtIndex (0).getFirstCell ().getBorder ().getTop ());
+    for (int i = 1; i < aTable.getRowCount (); ++i)
+    {
+      final int nRow = i;
+      aTable.getRowAtIndex (i).forEachCell (x -> assertNull ("Row " + nRow, x.getBorder ().getTop ()));
     }
   }
 

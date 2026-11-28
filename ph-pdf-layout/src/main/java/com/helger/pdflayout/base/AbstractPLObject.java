@@ -190,6 +190,26 @@ public abstract class AbstractPLObject <IMPLTYPE extends AbstractPLObject <IMPLT
     return thisAsT ();
   }
 
+  /**
+   * Take over the ID, the original ID and the fragment state of another object. Used for a copy
+   * that replaces the source object in the layout, so that the copy is identified like the source.
+   *
+   * @param aSource
+   *        The object to take the identity from. May not be <code>null</code>.
+   * @return this for chaining
+   * @since 8.4.6
+   */
+  @NonNull
+  protected final IMPLTYPE internalCopyIdentityFrom (@NonNull final IPLObject <?> aSource)
+  {
+    ValueEnforcer.notNull (aSource, "Source");
+
+    setID (aSource.getID ());
+    m_sOriginalID = aSource.isSplitFragment () ? aSource.getOriginalID () : null;
+    m_bFirstFragment = aSource.isFirstFragment ();
+    return thisAsT ();
+  }
+
   @NonNull
   @OverridingMethodsMustInvokeSuper
   public IMPLTYPE setBasicDataFrom (@NonNull final IMPLTYPE aSource)

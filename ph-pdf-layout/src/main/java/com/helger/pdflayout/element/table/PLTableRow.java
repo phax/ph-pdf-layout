@@ -34,6 +34,7 @@ import com.helger.pdflayout.render.PreparationContext;
 import com.helger.pdflayout.spec.BorderStyleSpec;
 import com.helger.pdflayout.spec.MarginSpec;
 import com.helger.pdflayout.spec.PaddingSpec;
+import com.helger.pdflayout.spec.SizeSpec;
 import com.helger.pdflayout.spec.WidthSpec;
 import com.helger.pdflayout.tagging.EPLStructureRole;
 
@@ -66,6 +67,94 @@ public class PLTableRow extends AbstractPLHBox <PLTableRow>
   {
     final PLTableRow ret = new PLTableRow ();
     ret.setBasicDataFrom (aBase);
+    return ret;
+  }
+
+  @Nullable
+  private PLTableCell _getCellStartingAtEffectiveIndex (final int nEffectiveIndex)
+  {
+    int nCurIndex = 0;
+    for (final PLHBoxColumn aColumn : getColumns ())
+    {
+      if (nCurIndex > nEffectiveIndex)
+        break;
+      final PLTableCell aCell = (PLTableCell) aColumn.getElement ();
+      if (nCurIndex == nEffectiveIndex)
+        return aCell;
+      nCurIndex += aCell.getColSpan ();
+    }
+    return null;
+  }
+
+  /**
+   * INTERNAL method. Do not call from outside! When a table is split, the row continuing the table
+   * on the next page is usually not the first row of the table and may therefore have no top border
+   * (e.g. with {@link EPLTableGridType#FULL}). This method creates a prepared copy of this prepared
+   * row, in which every cell without a top border gets the top border of the cell in the reference
+   * row that starts at the same effective column index. This row itself is not modified, because it
+   * is also part of the original table.
+   *
+   * @param aReferenceRow
+   *        The row to take the top borders from. Usually the first row of the table. May not be
+   *        <code>null</code>.
+   * @return <code>null</code> if no cell needs a different top border, the prepared copy otherwise.
+   */
+  @Nullable
+  PLTableRow internalCreatePreparedCopyWithBorderTopFrom (@NonNull final PLTableRow aReferenceRow)
+  {
+    internalCheckAlreadyPrepared ();
+
+    final int nColumnCount = getColumnCount ();
+    final PLTableCell [] aNewCells = new PLTableCell [nColumnCount];
+    final SizeSpec [] aNewColumnSizes = new SizeSpec [nColumnCount];
+    final SizeSpec [] aNewElementSizes = new SizeSpec [nColumnCount];
+    boolean bAnyChange = false;
+    float fMaxColumnHeight = 0;
+    int nEffectiveIndex = 0;
+    for (int nIndex = 0; nIndex < nColumnCount; ++nIndex)
+    {
+      final PLTableCell aCell = getCellAtIndex (nIndex);
+      SizeSpec aColumnSize = internalGetPreparedColumnSize (nIndex);
+      PLTableCell aNewCell = aCell;
+
+      if (aCell.getBorder ().getTop () == null)
+      {
+        final PLTableCell aReferenceCell = aReferenceRow._getCellStartingAtEffectiveIndex (nEffectiveIndex);
+        if (aReferenceCell != null)
+        {
+          final BorderStyleSpec aBorderTop = aReferenceCell.getBorder ().getTop ();
+          if (aBorderTop != null)
+          {
+            aNewCell = aCell.internalCreatePreparedCopyWithBorderTop (aBorderTop);
+            aColumnSize = aColumnSize.withHeight (aColumnSize.getHeight () +
+                                                  aNewCell.getOutlineYSum () -
+                                                  aCell.getOutlineYSum ());
+            bAnyChange = true;
+          }
+        }
+      }
+
+      aNewCells[nIndex] = aNewCell;
+      aNewColumnSizes[nIndex] = aColumnSize;
+      aNewElementSizes[nIndex] = internalGetPreparedElementSize (nIndex);
+      fMaxColumnHeight = Math.max (fMaxColumnHeight, aColumnSize.getHeight ());
+      nEffectiveIndex += aCell.getColSpan ();
+    }
+
+    if (!bAnyChange)
+      return null;
+
+    final PLTableRow ret = new PLTableRow ();
+    ret.setBasicDataFrom (this);
+    ret.internalCopyIdentityFrom (this);
+    for (int nIndex = 0; nIndex < nColumnCount; ++nIndex)
+      ret.addCell (aNewCells[nIndex], getColumnAtIndex (nIndex).getWidth ());
+
+    final SizeSpec aPreparedSize = getPreparedSize ();
+    final float fNewHeight = Math.max (aPreparedSize.getHeight (), fMaxColumnHeight);
+    ret.internalMarkAsPreparedWithColumnSizes (aPreparedSize.withHeight (fNewHeight),
+                                               aNewColumnSizes,
+                                               aNewElementSizes);
     return ret;
   }
 

@@ -500,6 +500,59 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
   }
 
   /**
+   * @param nIndex
+   *        The 0-based column index.
+   * @return The prepared size of the column including the outline of its element. Only available
+   *         after preparation.
+   * @since 8.4.6
+   */
+  @NonNull
+  protected final SizeSpec internalGetPreparedColumnSize (@Nonnegative final int nIndex)
+  {
+    internalCheckAlreadyPrepared ();
+    return m_aPreparedColumnSizes[nIndex];
+  }
+
+  /**
+   * @param nIndex
+   *        The 0-based column index.
+   * @return The prepared size of the element in the column, excluding its outline. Only available
+   *         after preparation.
+   * @since 8.4.6
+   */
+  @NonNull
+  protected final SizeSpec internalGetPreparedElementSize (@Nonnegative final int nIndex)
+  {
+    internalCheckAlreadyPrepared ();
+    return m_aPreparedElementSizes[nIndex];
+  }
+
+  /**
+   * INTERNAL method. Do not call from outside! Mark this HBox as prepared, if all its columns are
+   * already prepared, without preparing them again.
+   *
+   * @param aPreparedSize
+   *        The prepared size of this HBox. May not be <code>null</code>.
+   * @param aColumnSizes
+   *        The prepared size of each column. One entry per column. May not be <code>null</code>.
+   * @param aElementSizes
+   *        The prepared size of each column element. One entry per column. May not be
+   *        <code>null</code>.
+   * @since 8.4.6
+   */
+  protected final void internalMarkAsPreparedWithColumnSizes (@NonNull final SizeSpec aPreparedSize,
+                                                              @NonNull final SizeSpec [] aColumnSizes,
+                                                              @NonNull final SizeSpec [] aElementSizes)
+  {
+    ValueEnforcer.isTrue (aColumnSizes.length == m_aColumns.size (), "Column size count mismatch");
+    ValueEnforcer.isTrue (aElementSizes.length == m_aColumns.size (), "Element size count mismatch");
+
+    internalMarkAsPrepared (aPreparedSize);
+    m_aPreparedColumnSizes = aColumnSizes;
+    m_aPreparedElementSizes = aElementSizes;
+  }
+
+  /**
    * Create an empty element that is to be used as a place holder for splitting. The returned object
    * must be prepared!
    *

@@ -29,6 +29,7 @@ import com.helger.pdflayout.base.IPLRenderableObject;
 import com.helger.pdflayout.element.box.AbstractPLBox;
 import com.helger.pdflayout.element.special.PLSpacerX;
 import com.helger.pdflayout.render.PageRenderContext;
+import com.helger.pdflayout.spec.BorderStyleSpec;
 import com.helger.pdflayout.tagging.EPLStructureRole;
 
 /**
@@ -82,6 +83,31 @@ public class PLTableCell extends AbstractPLBox <PLTableCell>
   {
     final PLTableCell ret = new PLTableCell (null, aBase.getColSpan ());
     ret.setBasicDataFrom (aBase);
+    return ret;
+  }
+
+  /**
+   * INTERNAL method. Do not call from outside! Create a prepared copy of this prepared cell with a
+   * different top border. The copy contains the same, already prepared element. The prepared size
+   * of the copy is the one of this cell, because the border is not part of it.
+   *
+   * @param aBorderTop
+   *        The top border of the copy. May be <code>null</code>.
+   * @return The prepared copy. Never <code>null</code>.
+   */
+  @NonNull
+  PLTableCell internalCreatePreparedCopyWithBorderTop (@Nullable final BorderStyleSpec aBorderTop)
+  {
+    internalCheckAlreadyPrepared ();
+
+    final PLTableCell ret = new PLTableCell (getElement (), getColSpan ());
+    ret.setBasicDataFrom (this);
+    ret.internalCopyIdentityFrom (this);
+    ret.setBorderTop (aBorderTop);
+    ret.setMinSize (getMinSize ());
+    ret.setMaxSize (getMaxSize ());
+    ret.internalSetElementPreparedSize (getElementPreparedSize ());
+    ret.internalMarkAsPrepared (getPreparedSize ());
     return ret;
   }
 

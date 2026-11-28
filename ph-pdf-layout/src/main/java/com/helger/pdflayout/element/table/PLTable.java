@@ -491,14 +491,29 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
     aTable1.internalMarkAsPrepared (aSplitResult.getFirstElement ().getSize ());
     aTable1.m_aRows = (PLVBox) aSplitResult.getFirstElement ().getElement ();
 
+    final PLVBox aVBox2 = (PLVBox) aSplitResult.getSecondElement ().getElement ();
+    SizeSpec aTable2Size = aSplitResult.getSecondElement ().getSize ();
+    if (m_aRows.getHeaderRowCount () == 0)
+    {
+      // Without repeated header rows the continued table starts with a row, that usually has no top
+      // border (e.g. with a FULL grid). Use the top border of the first row of this table for it.
+      final PLTableRow aFirstRow2 = (PLTableRow) aVBox2.getRowElementAtIndex (0);
+      final PLTableRow aNewFirstRow2 = aFirstRow2.internalCreatePreparedCopyWithBorderTopFrom ((PLTableRow) m_aRows.getRowElementAtIndex (0));
+      if (aNewFirstRow2 != null)
+      {
+        final float fDelta = aVBox2.internalReplacePreparedRowElement (0, aNewFirstRow2);
+        aTable2Size = aTable2Size.withHeight (aTable2Size.getHeight () + fDelta);
+      }
+    }
+
     final PLTable aTable2 = new PLTable (m_aWidths);
     aTable2.setBasicDataFrom (this);
     aTable2.internalMarkAsSplitFragment (this, false, "-2");
-    aTable2.internalMarkAsPrepared (aSplitResult.getSecondElement ().getSize ());
-    aTable2.m_aRows = (PLVBox) aSplitResult.getSecondElement ().getElement ();
+    aTable2.internalMarkAsPrepared (aTable2Size);
+    aTable2.m_aRows = aVBox2;
 
     return PLSplitResult.createSplit (new PLElementWithSize (aTable1, aSplitResult.getFirstElement ().getSize ()),
-                                      new PLElementWithSize (aTable2, aSplitResult.getSecondElement ().getSize ()));
+                                      new PLElementWithSize (aTable2, aTable2Size));
   }
 
   /**

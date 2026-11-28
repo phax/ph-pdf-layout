@@ -685,6 +685,45 @@ public abstract class AbstractPLVBox <IMPLTYPE extends AbstractPLVBox <IMPLTYPE>
         ((AbstractPLRenderableObject <?>) aRow.getElement ()).internalMarkAsNotPrepared ();
   }
 
+  /**
+   * INTERNAL method. Do not call from outside! Replace the element of a row of this prepared VBox
+   * with another prepared element, for example a copy with a different border. The prepared sizes
+   * of the row and of this VBox are adjusted to the height of the new element.
+   *
+   * @param nIndex
+   *        The 0-based index of the row to replace the element of.
+   * @param aNewElement
+   *        The new element. Must be prepared. May not be <code>null</code>.
+   * @return The difference of the height of this VBox by the replacement. Positive if the VBox got
+   *         higher.
+   * @since 8.4.6
+   */
+  public final float internalReplacePreparedRowElement (@Nonnegative final int nIndex,
+                                                        @NonNull final IPLRenderableObject <?> aNewElement)
+  {
+    ValueEnforcer.notNull (aNewElement, "NewElement");
+    internalCheckAlreadyPrepared ();
+
+    final SizeSpec aNewElementSize = aNewElement.getPreparedSize ();
+    ValueEnforcer.notNull (aNewElementSize, "NewElement.PreparedSize");
+
+    final PLVBoxRow aRow = m_aRows.get (nIndex);
+    final float fOldElementHeightFull = m_aPreparedElementSize[nIndex].getHeight () +
+                                        aRow.getElement ().getOutlineYSum ();
+    final float fNewElementHeightFull = aNewElementSize.getHeight () + aNewElement.getOutlineYSum ();
+    final float fDelta = fNewElementHeightFull - fOldElementHeightFull;
+
+    final SizeSpec aOldRowSize = m_aPreparedRowSize[nIndex];
+    aRow.internalSetElement (aNewElement);
+    m_aPreparedRowSize[nIndex] = aOldRowSize.withHeight (aOldRowSize.getHeight () + fDelta);
+    m_aPreparedElementSize[nIndex] = aNewElementSize;
+
+    final SizeSpec aOldPreparedSize = getPreparedSize ();
+    internalMarkAsNotPreparedDontPropagate ();
+    internalMarkAsPrepared (aOldPreparedSize.withHeight (aOldPreparedSize.getHeight () + fDelta));
+    return fDelta;
+  }
+
   @NonNull
   public final PLSplitResult splitElementVert (final float fAvailableWidth, final float fAvailableHeight)
   {
