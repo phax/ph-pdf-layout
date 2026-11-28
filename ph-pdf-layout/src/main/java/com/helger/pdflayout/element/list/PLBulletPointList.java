@@ -151,4 +151,13 @@ public class PLBulletPointList extends AbstractPLRenderableObject <PLBulletPoint
   {
     return m_aTable.splitElementVert (fAvailableWidth, fAvailableHeight);
   }
+
+  @Override
+  @NonNull
+  public final PLSplitResult splitElementVert (@Nonnegative final float fAvailableWidth,
+                                               @Nonnegative final float fAvailableHeight,
+                                               final boolean bForce)
+  {
+    return m_aTable.splitElementVert (fAvailableWidth, fAvailableHeight, bForce);
+  }
 }

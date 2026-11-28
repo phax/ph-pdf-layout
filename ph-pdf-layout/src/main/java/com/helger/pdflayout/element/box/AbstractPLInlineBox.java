@@ -184,6 +184,15 @@ public abstract class AbstractPLInlineBox <IMPLTYPE extends AbstractPLInlineBox 
   @NonNull
   public final PLSplitResult splitElementVert (final float fAvailableWidth, final float fAvailableHeight)
   {
+    return splitElementVert (fAvailableWidth, fAvailableHeight, false);
+  }
+
+  @Override
+  @NonNull
+  public final PLSplitResult splitElementVert (final float fAvailableWidth,
+                                               final float fAvailableHeight,
+                                               final boolean bForce)
+  {
     if (fAvailableHeight <= 0)
       return PLSplitResult.allOnSecond ();
 
@@ -197,6 +206,13 @@ public abstract class AbstractPLInlineBox <IMPLTYPE extends AbstractPLInlineBox 
     }
 
     final IPLRenderableObject <?> aElement = getElement ();
+    if (aElement == null || !IPLSplittableObject.canSplitVert (aElement, bForce))
+    {
+      // Splitting makes no sense!
+      if (PLDebugLog.isDebugSplit ())
+        PLDebugLog.debugSplit (this, "Splitting makes no sense, because the contained element cannot be split");
+      return PLSplitResult.allOnSecond ();
+    }
 
     // Create resulting VBoxes - the first one is not splittable again!
     final AbstractPLInlineBox <?> aBox1 = internalCreateNewVertSplitObject (thisAsT ()).internalMarkAsSplitFragment (this,
@@ -230,7 +246,7 @@ public abstract class AbstractPLInlineBox <IMPLTYPE extends AbstractPLInlineBox 
                                    PLDebugLog.getWH (fSplitWidth, fSplitHeight));
 
     // Try to split the element contained in the row
-    final PLSplitResult aSplitResult = aElement.getAsSplittable ().splitElementVert (fSplitWidth, fSplitHeight);
+    final PLSplitResult aSplitResult = aElement.getAsSplittable ().splitElementVert (fSplitWidth, fSplitHeight, bForce);
     if (!aSplitResult.getSplitResultType ().isSplit ())
     {
       // Splitting makes no sense!

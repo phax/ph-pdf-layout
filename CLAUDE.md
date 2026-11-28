@@ -29,7 +29,7 @@ Java library for creating fluid page layouts with Apache PDFBox 3.x. Uses a CSS-
 
 `PageLayoutPDF` (document) -> `PLPageSet` (page group with shared size/margins) -> elements
 
-Elements flow top-down within a page set and automatically split across pages when needed.
+Elements flow top-down within a page set and automatically split across pages when needed. `setVertSplittable(false)` keeps an element together, unless it does not fit onto an empty page: then `PLPageSet` calls `splitElementVert(w, h, true)` (forced mode), which ignores the flag. In forced mode a VBox only forces the first content row; later rows still move whole to the next part.
 
 ### Two-Phase Rendering
 

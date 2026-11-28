@@ -803,21 +803,41 @@ public class PLPageSet extends AbstractPLObject <PLPageSet> implements
         {
           // Element does not fit on page - try to split
           final boolean bIsVertSplittable = aElement.isVertSplittable ();
-          if (bIsVertSplittable)
+          // An element that does not fit onto an empty page is split even if it (or its content) is
+          // not vertically splittable - otherwise it cannot be rendered at all
+          final boolean bCanForceSplit = aCurPageElements.isEmpty () &&
+                                         !bIsPagebreakDesired &&
+                                         IPLSplittableObject.canSplitVert (aElement, true);
+          if (bIsVertSplittable || bCanForceSplit)
           {
             // split elements
             final float fSplitHeight = fAvailableHeight - aElement.getOutlineYSum ();
             if (fSplitHeight > 0)
             {
-              if (PLDebugLog.isDebugSplit ())
-                PLDebugLog.debugSplit (this,
-                                       "Trying to split " +
-                                             aElement.getDebugID () +
-                                             " into pieces for available size " +
-                                             PLDebugLog.getWH (fElementPreparedWidth, fSplitHeight));
+              PLSplitResult aSplitResult = null;
+              if (bIsVertSplittable)
+              {
+                if (PLDebugLog.isDebugSplit ())
+                  PLDebugLog.debugSplit (this,
+                                         "Trying to split " +
+                                               aElement.getDebugID () +
+                                               " into pieces for available size " +
+                                               PLDebugLog.getWH (fElementPreparedWidth, fSplitHeight));
 
-              final PLSplitResult aSplitResult = aElement.getAsSplittable ()
-                                                         .splitElementVert (fElementPreparedWidth, fSplitHeight);
+                aSplitResult = aElement.getAsSplittable ().splitElementVert (fElementPreparedWidth, fSplitHeight);
+              }
+              if ((aSplitResult == null || !aSplitResult.getSplitResultType ().isSplit ()) && bCanForceSplit)
+              {
+                if (PLDebugLog.isDebugSplit ())
+                  PLDebugLog.debugSplit (this,
+                                         "Trying to force split " +
+                                               aElement.getDebugID () +
+                                               " into pieces for available size " +
+                                               PLDebugLog.getWH (fElementPreparedWidth, fSplitHeight) +
+                                               ", because it does not fit onto an empty page");
+
+                aSplitResult = aElement.getAsSplittable ().splitElementVert (fElementPreparedWidth, fSplitHeight, true);
+              }
               if (aSplitResult.getSplitResultType ().isSplit ())
                 assert fSplitHeight > 0;
               if (fSplitHeight <= 0)

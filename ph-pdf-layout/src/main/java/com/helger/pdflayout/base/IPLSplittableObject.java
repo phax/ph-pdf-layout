@@ -74,4 +74,44 @@ public interface IPLSplittableObject <IMPLTYPE extends IPLSplittableObject <IMPL
    */
   @NonNull
   PLSplitResult splitElementVert (@Nonnegative float fAvailableWidth, @Nonnegative float fAvailableHeight);
+
+  /**
+   * Split this element vertically into sub-elements according to the available height. Splitting is
+   * always done after preparation and must return prepared objects! In forced mode, contained
+   * elements are split even if they are not vertically splittable. This is used for elements that
+   * do not fit onto an empty page. The default implementation ignores the forced mode.
+   *
+   * @param fAvailableWidth
+   *        The available width without outline of the element.
+   * @param fAvailableHeight
+   *        The available height without outline of this element. Must be &ge; 0.
+   * @param bForce
+   *        <code>true</code> to split contained elements even if they are not vertically splittable,
+   *        <code>false</code> for the regular splitting.
+   * @return Never <code>null</code>. The splitting result type should explain the status.
+   * @since 8.4.6
+   */
+  @NonNull
+  default PLSplitResult splitElementVert (@Nonnegative final float fAvailableWidth,
+                                          @Nonnegative final float fAvailableHeight,
+                                          final boolean bForce)
+  {
+    return splitElementVert (fAvailableWidth, fAvailableHeight);
+  }
+
+  /**
+   * Check if the provided object can be split vertically.
+   *
+   * @param aObject
+   *        The object to check. May not be <code>null</code>.
+   * @param bForce
+   *        <code>true</code> for the forced mode, in which every splittable object can be split,
+   *        independent of {@link IPLObject#isVertSplittable()}.
+   * @return <code>true</code> if the object can be split.
+   * @since 8.4.6
+   */
+  static boolean canSplitVert (@NonNull final IPLObject <?> aObject, final boolean bForce)
+  {
+    return bForce ? aObject instanceof IPLSplittableObject <?, ?> : aObject.isVertSplittable ();
+  }
 }

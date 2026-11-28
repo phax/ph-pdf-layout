@@ -471,6 +471,15 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
   @NonNull
   public PLSplitResult splitElementVert (final float fAvailableWidth, final float fAvailableHeight)
   {
+    return splitElementVert (fAvailableWidth, fAvailableHeight, false);
+  }
+
+  @Override
+  @NonNull
+  public PLSplitResult splitElementVert (final float fAvailableWidth,
+                                         final float fAvailableHeight,
+                                         final boolean bForce)
+  {
     final float fSplitHeight = fAvailableHeight;
     if (PLDebugLog.isDebugSplit ())
       PLDebugLog.debugSplit (this,
@@ -481,7 +490,7 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
                                    " and height " +
                                    fSplitHeight);
 
-    final PLSplitResult aSplitResult = m_aRows.splitElementVert (fAvailableWidth, fSplitHeight);
+    final PLSplitResult aSplitResult = m_aRows.splitElementVert (fAvailableWidth, fSplitHeight, bForce);
     if (!aSplitResult.getSplitResultType ().isSplit ())
       return aSplitResult;
 

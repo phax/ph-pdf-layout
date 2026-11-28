@@ -578,6 +578,15 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
   @NonNull
   public final PLSplitResult splitElementVert (final float fAvailableWidth, final float fAvailableHeight)
   {
+    return splitElementVert (fAvailableWidth, fAvailableHeight, false);
+  }
+
+  @Override
+  @NonNull
+  public final PLSplitResult splitElementVert (final float fAvailableWidth,
+                                               final float fAvailableHeight,
+                                               final boolean bForce)
+  {
     if (fAvailableHeight <= 0)
       return PLSplitResult.allOnSecond ();
 
@@ -590,7 +599,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
       {
         // Is the current element higher and splittable?
         final IPLRenderableObject <?> aColumnElement = getColumnElementAtIndex (i);
-        if (aColumnElement.isVertSplittable ())
+        if (IPLSplittableObject.canSplitVert (aColumnElement, bForce))
         {
           final float fColumnHeightFull = m_aPreparedColumnSizes[i].getHeight ();
           if (fColumnHeightFull > fAvailableHeight)
@@ -658,7 +667,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
     for (int nCol = 0; nCol < nCols; nCol++)
     {
       final IPLRenderableObject <?> aColumnElement = getColumnElementAtIndex (nCol);
-      final boolean bIsSplittable = aColumnElement.isVertSplittable ();
+      final boolean bIsSplittable = IPLSplittableObject.canSplitVert (aColumnElement, bForce);
       final float fColumnWidth = m_aPreparedColumnSizes[nCol].getWidth ();
       final float fColumnHeight = m_aPreparedColumnSizes[nCol].getHeight ();
       final float fElementWidthNet = m_aPreparedElementSizes[nCol].getWidth ();
@@ -682,7 +691,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
                                          PLDebugLog.getWH (fSplitWidth, fSplitHeight));
 
           // Use width and height without padding and margin!
-          aSplitResult = aColumnElement.getAsSplittable ().splitElementVert (fSplitWidth, fSplitHeight);
+          aSplitResult = aColumnElement.getAsSplittable ().splitElementVert (fSplitWidth, fSplitHeight, bForce);
           if (aSplitResult.getSplitResultType ().isSplit ())
           {
             final IPLRenderableObject <?> aHBox1Element = aSplitResult.getFirstElement ().getElement ();

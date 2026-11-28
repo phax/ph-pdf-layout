@@ -124,6 +124,48 @@ public final class PLTableTest
   }
 
   @Test
+  public void testIssue43_NonSplittableRowHigherThanPage () throws PDFCreationException, IOException
+  {
+    final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);
+    final PaddingSpec aPadding = new PaddingSpec (2);
+    final PLTable aTable = PLTable.createWithEvenlySizedColumns (4);
+    aTable.setHeaderRowCount (1);
+    aTable.setMargin (10);
+    aTable.addAndReturnRow (new PLTableCell (new PLText ("No", r10).setPadding (aPadding)),
+                            new PLTableCell (new PLText ("B", r10).setPadding (aPadding)),
+                            new PLTableCell (new PLText ("C", r10).setPadding (aPadding)),
+                            new PLTableCell (new PLText ("Page Break", r10).setPadding (aPadding)))
+          .setFillColor (PLColor.GRAY);
+    // Each row is higher than a page, but no cell is vertically splittable
+    final String sLongText = "1234567890\n" + StringHelper.getRepeated ("pagebreak", 150);
+    for (int i = 0; i <= 3; ++i)
+      aTable.addRow (new PLTableCell (new PLText (Integer.toString (i), r10).setPadding (aPadding)
+                                                                         .setVertSplittable (false)),
+                     new PLTableCell (new PLText ("column B", r10).setPadding (aPadding).setVertSplittable (false)),
+                     new PLTableCell (new PLText ("column C", r10).setPadding (aPadding).setVertSplittable (false)),
+                     new PLTableCell (new PLText (sLongText, r10).setPadding (aPadding).setVertSplittable (false)));
+    EPLTableGridType.FULL.applyGridToTable (aTable, new BorderStyleSpec (PLColor.BLACK, 1f));
+
+    final PLPageSet aPS1 = new PLPageSet (new PDRectangle (PDRectangle.A4.getHeight (), PDRectangle.A4.getWidth ()))
+                                                                                                                       .setMargin (40);
+    aPS1.addElement (aTable);
+    final PageLayoutPDF aPageLayout = new PageLayoutPDF ();
+    aPageLayout.addPageSet (aPS1);
+
+    // Previously failed with "The value of 'StartTop' must be >= 0!"
+    final NonBlockingByteArrayOutputStream aBAOS = new NonBlockingByteArrayOutputStream ();
+    aPageLayout.renderTo (aBAOS);
+    try (final PDDocument aDoc = Loader.loadPDF (aBAOS.toByteArray ()))
+    {
+      // Every row is split over two pages
+      assertTrue (aDoc.getNumberOfPages () >= 8);
+      final String sAll = new PDFTextStripper ().getText (aDoc);
+      for (int i = 0; i <= 3; ++i)
+        assertTrue (sAll.contains (i + " column B column C"));
+    }
+  }
+
+  @Test
   public void testIssue30_ContinuedTableTopBorderDoesNotModifyOriginalRows () throws PDFCreationException, IOException
   {
     final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);

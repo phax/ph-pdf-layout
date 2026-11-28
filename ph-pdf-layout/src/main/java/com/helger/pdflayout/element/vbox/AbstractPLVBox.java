@@ -727,12 +727,21 @@ public abstract class AbstractPLVBox <IMPLTYPE extends AbstractPLVBox <IMPLTYPE>
   @NonNull
   public final PLSplitResult splitElementVert (final float fAvailableWidth, final float fAvailableHeight)
   {
+    return splitElementVert (fAvailableWidth, fAvailableHeight, false);
+  }
+
+  @Override
+  @NonNull
+  public final PLSplitResult splitElementVert (final float fAvailableWidth,
+                                               final float fAvailableHeight,
+                                               final boolean bForce)
+  {
     if (fAvailableHeight <= 0)
       return PLSplitResult.allOnSecond ();
 
     // Rows that cannot be split themselves can still be distributed between the two VBoxes, as long
     // as there is more than one content row
-    if (!containsAnyVertSplittableElement () && getRowCount () - m_nHeaderRowCount <= 1)
+    if (!bForce && !containsAnyVertSplittableElement () && getRowCount () - m_nHeaderRowCount <= 1)
     {
       // Splitting makes no sense
       if (PLDebugLog.isDebugSplit ())
@@ -800,7 +809,10 @@ public abstract class AbstractPLVBox <IMPLTYPE extends AbstractPLVBox <IMPLTYPE>
           bOnVBox1 = false;
           // try to split the row
           boolean bSplittedRow = false;
-          if (aRowElement.isVertSplittable ())
+          // In forced mode, only force splitting the row if no other content row is on the first
+          // VBox - otherwise the row is moved to the second VBox as a whole
+          final boolean bForceRow = bForce && aVBox1.getRowCount () == m_nHeaderRowCount;
+          if (IPLSplittableObject.canSplitVert (aRowElement, bForceRow))
           {
             final float fSplitWidth = m_aPreparedElementSize[nRow].getWidth ();
             final float fSplitHeight = fAvailableHeight - fUsedVBox1RowHeight - aRowElement.getOutlineYSum ();
@@ -813,7 +825,7 @@ public abstract class AbstractPLVBox <IMPLTYPE extends AbstractPLVBox <IMPLTYPE>
 
             // Try to split the element contained in the row
             final PLSplitResult aSplitResult = aRowElement.getAsSplittable ()
-                                                          .splitElementVert (fSplitWidth, fSplitHeight);
+                                                          .splitElementVert (fSplitWidth, fSplitHeight, bForceRow);
             if (aSplitResult.getSplitResultType ().isSplit ())
             {
               final IPLRenderableObject <?> aVBox1RowElement = aSplitResult.getFirstElement ().getElement ();

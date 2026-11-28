@@ -268,6 +268,9 @@ Between v4.0.0 and v5.2.2 the `artifactId` was called `ph-pdf-layout4`
 v8.4.6 - work in progress
 * If a `PLTable` without header rows is split over pages, the first row on the next page gets the top border of the first table row, if it has no top border itself.
   So far the continued table had no top border when a grid like `EPLTableGridType.FULL` was applied. See [#30](https://github.com/phax/ph-pdf-layout/issues/30)
+* An element that does not fit onto an empty page is now split, even if it or its content is not vertically splittable (`setVertSplittable(false)`).
+  So far this failed with "The value of 'StartTop' must be >= 0!", e.g. for a table row with a very long text. See [#43](https://github.com/phax/ph-pdf-layout/issues/43)
+* Added `IPLSplittableObject.splitElementVert(float, float, boolean)` for the forced splitting. The default implementation ignores the forced mode
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it
