@@ -667,15 +667,20 @@ with the expression of the result. Conditions are written with `?:`.
   required argument is an error, and so are too many arguments.
 * Like a macro, a function only sees the global variables and its parameters. Functions may call
   other functions and themselves; the nesting depth is limited to 64.
-* A function may not have the name of a built-in function or of a function registered from Java.
+* A function may not have the name of a built-in function (an error when parsing) or of a function
+  registered from Java (an error when evaluating).
+* The duration of the functions is limited: 5 seconds per call (including the functions it calls)
+  and 60 seconds for all calls of one evaluation. Both can be configured on the interpreter
+  (`setMaxFunctionDuration`, `setMaxTotalFunctionDuration`); exceeding them ends the evaluation
+  with an error. Functions registered from Java are not limited.
 
 ## 10. Java API
 
 | Class | Purpose |
 |-------|---------|
 | `PLScript` | a parsed script; `PLScript.read (IReadableResource)`, `PLScript.parse (String)`, `PLScript.parse (IMicroDocument)` |
-| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock, pre-render context customizer) and `createLayout (PLScript, Map <String, ?>)` |
-| `IPLScriptFunction` | custom function: `Object apply (IPLExpressionContext aCtx, List <Object> aArgs)`; the context provides the locale and the clock |
+| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock, pre-render context customizer, maximum durations of script functions) and `createLayout (PLScript, Map <String, ?>)` |
+| `IPLScriptFunction` | custom function: `Object apply (IPLExpressionContext aCtx, List <Object> aArgs)`; the context provides the locale and the clock. Registered with `registerFunction`; built-in functions cannot be replaced |
 | `IPLScriptResourceResolver` | resolves `<image src>` |
 | `PLScriptException` | all script errors, with the element path |
 

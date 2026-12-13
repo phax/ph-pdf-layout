@@ -20,6 +20,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
@@ -162,6 +163,10 @@ final class PLScriptEvaluator
   private PLScriptScope m_aGlobalScope;
   private int m_nMacroDepth;
   private int m_nFunctionDepth;
+  /** The start (System.nanoTime) of the outermost running script function call */
+  private long m_nFunctionCallStart;
+  /** The duration of all finished outermost script function calls in nanoseconds */
+  private long m_nFunctionTotalNanos;
   /** The content height of the page set that is evaluated, for keep-together */
   private float m_fPageContentHeight;
   /** The font families declared in the script */
@@ -1878,6 +1883,29 @@ final class PLScriptEvaluator
    * are evaluated in order and the value of the return expression is the result. Like a macro, a
    * function only sees the global variables and its parameters.
    */
+  /**
+   * Check the maximum durations of script functions. In nested calls the outermost call is the
+   * longest one, so it is enough to check it.
+   */
+  private void _checkFunctionDuration (@NonNull final String sName)
+  {
+    final long nRunning = System.nanoTime () - m_nFunctionCallStart;
+    final Duration aMax = m_aInterpreter.getMaxFunctionDuration ();
+    if (nRunning > aMax.toNanos ())
+      throw new PLScriptException ("Maximum function duration of " +
+                                   aMax.toMillis () +
+                                   " ms per call exceeded in '" +
+                                   sName +
+                                   "'");
+    final Duration aMaxTotal = m_aInterpreter.getMaxTotalFunctionDuration ();
+    if (m_nFunctionTotalNanos + nRunning > aMaxTotal.toNanos ())
+      throw new PLScriptException ("Maximum function duration of " +
+                                   aMaxTotal.toMillis () +
+                                   " ms in total exceeded in '" +
+                                   sName +
+                                   "'");
+  }
+
   @Nullable
   private Object _callFunction (final PLScript.@NonNull ScriptFunction aFunction, @NonNull final List <Object> aArgs)
   {
@@ -1892,9 +1920,12 @@ final class PLScriptEvaluator
                                    aParams.size () +
                                    " argument(s) but got " +
                                    aArgs.size ());
+    if (m_nFunctionDepth == 0)
+      m_nFunctionCallStart = System.nanoTime ();
     m_nFunctionDepth++;
     try
     {
+      _checkFunctionDuration (sName);
       final PLScriptScope aScope = m_aGlobalScope.createChild ();
       int nIndex = 0;
       for (final PLScript.MacroParam aParam : aParams.values ())
@@ -1912,8 +1943,13 @@ final class PLScriptEvaluator
         nIndex++;
       }
       for (final String [] aLet : aFunction.getLets ())
+      {
         aScope.define (aLet[0], m_aScript.getExpression (aLet[1]).evaluate (aScope));
-      return m_aScript.getExpression (aFunction.getReturn ()).evaluate (aScope);
+        _checkFunctionDuration (sName);
+      }
+      final Object ret = m_aScript.getExpression (aFunction.getReturn ()).evaluate (aScope);
+      _checkFunctionDuration (sName);
+      return ret;
     }
     catch (final PLScriptException ex)
     {
@@ -1924,6 +1960,8 @@ final class PLScriptEvaluator
     finally
     {
       m_nFunctionDepth--;
+      if (m_nFunctionDepth == 0)
+        m_nFunctionTotalNanos += System.nanoTime () - m_nFunctionCallStart;
     }
   }
 
@@ -1935,6 +1973,7 @@ final class PLScriptEvaluator
   {
     for (final PLScript.ScriptFunction aFunction : m_aScript.getAllFunctions ().values ())
     {
+      // Built-in functions are already rejected when parsing
       if (m_aInterpreter.getFunctionRegistry ().getFunction (aFunction.getName ()) != null)
         throw PLScriptException.createForElement ("The function '" +
                                                   aFunction.getName () +

@@ -17,6 +17,7 @@
 package com.helger.pdflayout.script;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 
@@ -55,6 +56,10 @@ public class PLScriptInterpreter
 {
   /** The default locale, if neither the interpreter nor the script define one */
   public static final Locale DEFAULT_LOCALE = Locale.ROOT;
+  /** The default maximum duration of one call of a script function */
+  public static final Duration DEFAULT_MAX_FUNCTION_DURATION = Duration.ofSeconds (5);
+  /** The default maximum duration of all calls of script functions in one evaluation */
+  public static final Duration DEFAULT_MAX_TOTAL_FUNCTION_DURATION = Duration.ofSeconds (60);
 
   private final ICommonsMap <String, PLFontFamily> m_aFontFamilies = new CommonsHashMap <> ();
   /** Font families created from font resources, by lower case font name and HHEA flag */
@@ -63,6 +68,8 @@ public class PLScriptInterpreter
   private IPLScriptResourceResolver m_aResourceResolver = IPLScriptResourceResolver.createDefault (null);
   private Locale m_aDefaultLocale = DEFAULT_LOCALE;
   private Clock m_aClock = Clock.systemDefaultZone ();
+  private Duration m_aMaxFunctionDuration = DEFAULT_MAX_FUNCTION_DURATION;
+  private Duration m_aMaxTotalFunctionDuration = DEFAULT_MAX_TOTAL_FUNCTION_DURATION;
   private IPreRenderContextCustomizer m_aPreRenderContextCustomizer;
 
   public PLScriptInterpreter ()
@@ -128,14 +135,16 @@ public class PLScriptInterpreter
   }
 
   /**
-   * Register a function that can be called in script expressions. An existing function with the
-   * same name, including a built-in one, is replaced.
+   * Register a function that can be called in script expressions. A function registered before with
+   * the same name is replaced. A built-in function cannot be replaced.
    *
    * @param sName
    *        The function name. Must be a valid expression name.
    * @param aFunction
    *        The function. May not be <code>null</code>.
    * @return this for chaining
+   * @throws IllegalArgumentException
+   *         if the name is invalid or the name of a built-in function
    */
   @NonNull
   public final PLScriptInterpreter registerFunction (@NonNull @Nonempty final String sName,
@@ -224,6 +233,62 @@ public class PLScriptInterpreter
   {
     ValueEnforcer.notNull (aClock, "Clock");
     m_aClock = aClock;
+    return this;
+  }
+
+  /**
+   * @return The maximum duration of one call of a <code>&lt;function&gt;</code> of a script,
+   *         including the functions it calls. Never <code>null</code>. Default is
+   *         {@link #DEFAULT_MAX_FUNCTION_DURATION}.
+   */
+  @NonNull
+  public final Duration getMaxFunctionDuration ()
+  {
+    return m_aMaxFunctionDuration;
+  }
+
+  /**
+   * @param aMaxFunctionDuration
+   *        The maximum duration of one call of a <code>&lt;function&gt;</code> of a script,
+   *        including the functions it calls. May not be <code>null</code> and must be positive. A
+   *        call that takes longer ends the evaluation with an error. Functions registered from Java
+   *        are not limited.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxFunctionDuration (@NonNull final Duration aMaxFunctionDuration)
+  {
+    ValueEnforcer.notNull (aMaxFunctionDuration, "MaxFunctionDuration");
+    ValueEnforcer.isTrue (aMaxFunctionDuration.compareTo (Duration.ZERO) > 0, "MaxFunctionDuration must be positive");
+    m_aMaxFunctionDuration = aMaxFunctionDuration;
+    return this;
+  }
+
+  /**
+   * @return The maximum duration of all calls of <code>&lt;function&gt;</code>s of a script in one
+   *         evaluation. Never <code>null</code>. Default is
+   *         {@link #DEFAULT_MAX_TOTAL_FUNCTION_DURATION}.
+   */
+  @NonNull
+  public final Duration getMaxTotalFunctionDuration ()
+  {
+    return m_aMaxTotalFunctionDuration;
+  }
+
+  /**
+   * @param aMaxTotalFunctionDuration
+   *        The maximum duration of all calls of <code>&lt;function&gt;</code>s of a script in one
+   *        evaluation. May not be <code>null</code> and must be positive. If it is exceeded, the
+   *        evaluation ends with an error. Functions registered from Java are not limited.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxTotalFunctionDuration (@NonNull final Duration aMaxTotalFunctionDuration)
+  {
+    ValueEnforcer.notNull (aMaxTotalFunctionDuration, "MaxTotalFunctionDuration");
+    ValueEnforcer.isTrue (aMaxTotalFunctionDuration.compareTo (Duration.ZERO) > 0,
+                          "MaxTotalFunctionDuration must be positive");
+    m_aMaxTotalFunctionDuration = aMaxTotalFunctionDuration;
     return this;
   }
 

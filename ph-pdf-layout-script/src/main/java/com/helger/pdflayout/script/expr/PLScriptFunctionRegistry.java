@@ -46,11 +46,13 @@ import com.helger.annotation.style.ReturnsMutableCopy;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
+import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.CommonsTreeSet;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.collection.commons.ICommonsSet;
 import com.helger.collection.commons.ICommonsSortedSet;
 import com.helger.pdflayout.script.PLScriptException;
 
@@ -89,7 +91,18 @@ public class PLScriptFunctionRegistry
     FIELDS.put ("second", ChronoField.SECOND_OF_MINUTE);
   }
 
+  /**
+   * The names of the built-in functions, created once. A holder class, so that the built-ins are
+   * created after the static fields they use.
+   */
+  private static final class BuiltInNamesHolder
+  {
+    static final ICommonsSet <String> NAMES = new CommonsHashSet <> (createWithBuiltIns ().m_aFunctions.keySet ());
+  }
+
   private final ICommonsMap <String, IPLScriptFunction> m_aFunctions = new CommonsHashMap <> ();
+  /** The built-in functions of this registry, which cannot be replaced */
+  private final ICommonsSet <String> m_aBuiltInNames = new CommonsHashSet <> ();
 
   public PLScriptFunctionRegistry ()
   {}
@@ -752,6 +765,8 @@ public class PLScriptFunctionRegistry
     if (!VALID_NAME.matcher (sName).matches ())
       throw new IllegalArgumentException ("Invalid function name '" + sName + "'");
     ValueEnforcer.notNull (aFunction, "Function");
+    if (m_aBuiltInNames.contains (sName))
+      throw new IllegalArgumentException ("The built-in function '" + sName + "' cannot be replaced");
     m_aFunctions.put (sName, aFunction);
     return this;
   }
@@ -787,6 +802,18 @@ public class PLScriptFunctionRegistry
   {
     final PLScriptFunctionRegistry ret = new PLScriptFunctionRegistry ();
     ret._registerBuiltIns ();
+    // From now on the built-in functions cannot be replaced
+    ret.m_aBuiltInNames.addAll (ret.m_aFunctions.keySet ());
     return ret;
+  }
+
+  /**
+   * @param sName
+   *        The function name. May be <code>null</code>.
+   * @return <code>true</code> if a built-in function has this name.
+   */
+  public static boolean isBuiltInFunction (@Nullable final String sName)
+  {
+    return sName != null && BuiltInNamesHolder.NAMES.contains (sName);
   }
 }

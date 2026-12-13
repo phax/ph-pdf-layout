@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -54,6 +55,7 @@ import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
+import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLScriptValues;
 import com.helger.pdflayout.spec.PreloadFont;
 import com.helger.pdflayout.tagging.EPLStructureRole;
@@ -473,10 +475,19 @@ public final class PLScriptInterpreterTest
                   null,
                   "expects at most 0 argument(s)",
                   null);
-    _assertError (sPrefix + "<function name='upper'><return value='1' /></function><pageset /></document>",
-                  null,
-                  "already exists",
-                  null);
+    // A function of the interpreter cannot be replaced by the script
+    try
+    {
+      new PLScriptInterpreter ().registerFunction ("custom", (c, a) -> "x")
+                                .createLayout (PLScript.parse (sPrefix +
+                                                               "<function name='custom'><return value='1' /></function><pageset /></document>"),
+                                               null);
+      fail ();
+    }
+    catch (final PLScriptException ex)
+    {
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("already exists"));
+    }
 
     // Parse time errors
     for (final String sBody : new String [] { "<function name='f' />",
@@ -494,6 +505,96 @@ public final class PLScriptInterpreterTest
       {
         // expected
       }
+  }
+
+  @Test
+  public void testBuiltInFunctionsCannotBeReplaced ()
+  {
+    assertTrue (PLScriptFunctionRegistry.isBuiltInFunction ("upper"));
+    assertFalse (PLScriptFunctionRegistry.isBuiltInFunction ("custom"));
+    assertFalse (PLScriptFunctionRegistry.isBuiltInFunction (null));
+
+    // Not from Java
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ();
+    try
+    {
+      aInterpreter.registerFunction ("upper", (c, a) -> "x");
+      fail ();
+    }
+    catch (final IllegalArgumentException ex)
+    {
+      assertTrue (ex.getMessage (), ex.getMessage ().contains ("'upper' cannot be replaced"));
+    }
+    // A function registered from Java may be replaced from Java
+    aInterpreter.registerFunction ("custom", (c, a) -> "x").registerFunction ("custom", (c, a) -> "y");
+
+    // Not from the script: an error when parsing
+    for (final String sName : new String [] { "upper", "round", "formatDate", "raw", "matches" })
+      try
+      {
+        PLScript.parse ("<document " +
+                        NS +
+                        "><function name='" +
+                        sName +
+                        "'><return value='1' /></function><pageset /></document>");
+        fail (sName);
+      }
+      catch (final PLScriptException ex)
+      {
+        assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("The built-in function '" + sName + "' cannot be replaced"));
+      }
+  }
+
+  @Test
+  public void testFunctionDuration ()
+  {
+    // fib (22) needs tens of thousands of calls
+    final PLScript aScript = PLScript.parse ("<document " +
+                                             NS +
+                                             "><function name='fib'><param name='n' />" +
+                                             "<return value='n lt 2 ? n : fib (n - 1) + fib (n - 2)' /></function>" +
+                                             "<pageset><text>#{fib (n)}</text></pageset></document>");
+    // The defaults are enough
+    assertEquals (PLScriptInterpreter.DEFAULT_MAX_FUNCTION_DURATION, new PLScriptInterpreter ().getMaxFunctionDuration ());
+    new PLScriptInterpreter ().createLayout (aScript, Map.of ("n", Integer.valueOf (10)));
+
+    // Per call
+    try
+    {
+      new PLScriptInterpreter ().setMaxFunctionDuration (Duration.ofMillis (1))
+                                .createLayout (aScript, Map.of ("n", Integer.valueOf (22)));
+      fail ();
+    }
+    catch (final PLScriptException ex)
+    {
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("Maximum function duration of 1 ms per call exceeded in 'fib'"));
+    }
+
+    // In total: many short calls
+    final PLScript aManyCalls = PLScript.parse ("<document " +
+                                                NS +
+                                                "><function name='fib'><param name='n' />" +
+                                                "<return value='n lt 2 ? n : fib (n - 1) + fib (n - 2)' /></function>" +
+                                                "<pageset><for-each var='i' in='#{range (1, 2000)}'><text>#{fib (8)}</text></for-each></pageset></document>");
+    try
+    {
+      new PLScriptInterpreter ().setMaxTotalFunctionDuration (Duration.ofMillis (2)).createLayout (aManyCalls, null);
+      fail ();
+    }
+    catch (final PLScriptException ex)
+    {
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("Maximum function duration of 2 ms in total exceeded in 'fib'"));
+    }
+
+    try
+    {
+      new PLScriptInterpreter ().setMaxFunctionDuration (Duration.ZERO);
+      fail ();
+    }
+    catch (final IllegalArgumentException ex)
+    {
+      // expected
+    }
   }
 
   @Test

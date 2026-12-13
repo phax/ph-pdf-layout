@@ -36,6 +36,7 @@ import com.helger.collection.commons.ICommonsOrderedSet;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.script.expr.IPLExpression;
 import com.helger.pdflayout.script.expr.PLExpressionParser;
+import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLTemplate;
 import com.helger.xml.microdom.IMicroAttribute;
 import com.helger.xml.microdom.IMicroDocument;
@@ -419,6 +420,8 @@ public final class PLScript
         throw PLScriptException.createForElement ("Unknown attribute '" + aAttr.getAttributeName () + "' on element <function>",
                                                   sPath,
                                                   null);
+    if (PLScriptFunctionRegistry.isBuiltInFunction (sName.trim ()))
+      throw PLScriptException.createForElement ("The built-in function '" + sName.trim () + "' cannot be replaced", sPath, null);
     if (PLScriptXML.hasNonWhitespaceText (aElement))
       throw PLScriptException.createForElement ("Text is not allowed in <function>", sPath, null);
 
