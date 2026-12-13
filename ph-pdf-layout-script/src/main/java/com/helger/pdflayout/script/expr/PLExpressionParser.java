@@ -17,6 +17,8 @@
 package com.helger.pdflayout.script.expr;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.Locale;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -24,9 +26,11 @@ import org.jspecify.annotations.Nullable;
 import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.collection.commons.CommonsArrayList;
+import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.collection.commons.ICommonsSet;
 import com.helger.pdflayout.script.PLScriptException;
 
 /**
@@ -70,6 +74,20 @@ public final class PLExpressionParser
       return m_eType == ETokenType.NAME && m_sText.equals (sName);
     }
   }
+
+  /** The words that cannot be used as names of variables and functions */
+  private static final ICommonsSet <String> KEYWORDS = new CommonsHashSet <> ("and",
+                                                                          "or",
+                                                                          "not",
+                                                                          "eq",
+                                                                          "ne",
+                                                                          "lt",
+                                                                          "le",
+                                                                          "gt",
+                                                                          "ge",
+                                                                          "for",
+                                                                          "in",
+                                                                          "if");
 
   private static final class Literal implements IPLExpression
   {
@@ -176,6 +194,88 @@ public final class PLExpressionParser
     }
   }
 
+  /**
+   * The context of a list comprehension: the loop variable shadows the variables of the outer
+   * context.
+   */
+  private static final class LoopContext implements IPLExpressionContext
+  {
+    private final IPLExpressionContext m_aParent;
+    private final String m_sVar;
+    private Object m_aValue;
+
+    LoopContext (@NonNull final IPLExpressionContext aParent, @NonNull final String sVar)
+    {
+      m_aParent = aParent;
+      m_sVar = sVar;
+    }
+
+    public boolean isVariableDefined (@NonNull final String sName)
+    {
+      return m_sVar.equals (sName) || m_aParent.isVariableDefined (sName);
+    }
+
+    @Nullable
+    public Object getVariable (@NonNull final String sName)
+    {
+      return m_sVar.equals (sName) ? m_aValue : m_aParent.getVariable (sName);
+    }
+
+    @Nullable
+    public IPLScriptFunction getFunction (@NonNull final String sName)
+    {
+      return m_aParent.getFunction (sName);
+    }
+
+    @NonNull
+    public Locale getLocale ()
+    {
+      return m_aParent.getLocale ();
+    }
+
+    @NonNull
+    public Clock getClock ()
+    {
+      return m_aParent.getClock ();
+    }
+  }
+
+  /**
+   * <code>[expr for x in list if condition]</code>
+   */
+  private static final class ListComprehension implements IPLExpression
+  {
+    private final IPLExpression m_aElement;
+    private final String m_sVar;
+    private final IPLExpression m_aSource;
+    private final IPLExpression m_aCondition;
+
+    ListComprehension (@NonNull final IPLExpression aElement,
+                       @NonNull final String sVar,
+                       @NonNull final IPLExpression aSource,
+                       @Nullable final IPLExpression aCondition)
+    {
+      m_aElement = aElement;
+      m_sVar = sVar;
+      m_aSource = aSource;
+      m_aCondition = aCondition;
+    }
+
+    public Object evaluate (@NonNull final IPLExpressionContext aCtx)
+    {
+      final ICommonsList <Object> aValues = PLScriptValues.getIterationValues (m_aSource.evaluate (aCtx));
+      final ICommonsList <Object> ret = new CommonsArrayList <> (aValues.size ());
+      final LoopContext aLoopCtx = new LoopContext (aCtx, m_sVar);
+      for (final Object aValue : aValues)
+      {
+        aLoopCtx.m_aValue = aValue;
+        if (m_aCondition == null || PLScriptValues.isTrue (m_aCondition.evaluate (aLoopCtx)))
+          ret.add (m_aElement.evaluate (aLoopCtx));
+      }
+      return ret;
+    }
+  }
+
   private static final class MapLiteral implements IPLExpression
   {
     private final ICommonsOrderedMap <String, IPLExpression> m_aEntries;
@@ -267,6 +367,12 @@ public final class PLExpressionParser
         case "+":
           if (PLScriptValues.isNumber (aLeft) && PLScriptValues.isNumber (aRight))
             return PLScriptValues.getAsBigDecimal (aLeft).add (PLScriptValues.getAsBigDecimal (aRight));
+          if (PLScriptValues.isList (aLeft) && PLScriptValues.isList (aRight))
+          {
+            final ICommonsList <Object> ret = PLScriptValues.getAsList (aLeft).getClone ();
+            ret.addAll (PLScriptValues.getAsList (aRight));
+            return ret;
+          }
           return PLScriptValues.getAsString (aLeft) + PLScriptValues.getAsString (aRight);
         case "-":
           return PLScriptValues.getAsBigDecimal (aLeft).subtract (PLScriptValues.getAsBigDecimal (aRight));
@@ -499,6 +605,50 @@ public final class PLExpressionParser
     }
   }
 
+  /**
+   * Parse a list literal or a list comprehension, after the opening bracket.
+   */
+  @NonNull
+  private IPLExpression _parseListLiteral ()
+  {
+    if (_peek ().isSymbol ("]"))
+    {
+      _next ();
+      return new ListLiteral (new CommonsArrayList <> ());
+    }
+    final IPLExpression aFirst = _parseExpression ();
+    if (_peek ().isName ("for"))
+    {
+      _next ();
+      final Token aVar = _next ();
+      if (aVar.m_eType != ETokenType.NAME || KEYWORDS.contains (aVar.m_sText))
+        throw _error ("Expected the name of the loop variable but found '" + aVar.m_sText + "'", aVar.m_nPos);
+      final Token aIn = _next ();
+      if (!aIn.isName ("in"))
+        throw _error ("Expected 'in' but found '" + aIn.m_sText + "'", aIn.m_nPos);
+      final IPLExpression aSource = _parseExpression ();
+      IPLExpression aCondition = null;
+      if (_peek ().isName ("if"))
+      {
+        _next ();
+        aCondition = _parseExpression ();
+      }
+      _expectSymbol ("]");
+      return new ListComprehension (aFirst, aVar.m_sText, aSource, aCondition);
+    }
+    final ICommonsList <IPLExpression> aElements = new CommonsArrayList <> ();
+    aElements.add (aFirst);
+    while (true)
+    {
+      final Token aToken = _next ();
+      if (aToken.isSymbol ("]"))
+        return new ListLiteral (aElements);
+      if (!aToken.isSymbol (","))
+        throw _error ("Expected ',' or ']' but found '" + aToken.m_sText + "'", aToken.m_nPos);
+      aElements.add (_parseExpression ());
+    }
+  }
+
   @NonNull
   private IPLExpression _parseMapLiteral ()
   {
@@ -542,17 +692,9 @@ public final class PLExpressionParser
             return new Literal (Boolean.FALSE);
           case "null":
             return new Literal (null);
-          case "and":
-          case "or":
-          case "not":
-          case "eq":
-          case "ne":
-          case "lt":
-          case "le":
-          case "gt":
-          case "ge":
-            throw _error ("The keyword '" + aToken.m_sText + "' cannot be used as a name", aToken.m_nPos);
           default:
+            if (KEYWORDS.contains (aToken.m_sText))
+              throw _error ("The keyword '" + aToken.m_sText + "' cannot be used as a name", aToken.m_nPos);
             if (_peek ().isSymbol ("("))
             {
               _next ();
@@ -568,7 +710,7 @@ public final class PLExpressionParser
           return ret;
         }
         if (aToken.isSymbol ("["))
-          return new ListLiteral (_parseExpressionList ("]"));
+          return _parseListLiteral ();
         if (aToken.isSymbol ("{"))
           return _parseMapLiteral ();
         throw _error ("Unexpected '" + aToken.m_sText + "'", aToken.m_nPos);

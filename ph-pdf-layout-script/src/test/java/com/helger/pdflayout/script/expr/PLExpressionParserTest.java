@@ -183,6 +183,35 @@ public final class PLExpressionParserTest
   }
 
   @Test
+  public void testListComprehension ()
+  {
+    assertEquals ("[Apple, Pear, Plum]", _evalStr ("[l.name for l in order.lines]"));
+    assertEquals ("[Apple]", _evalStr ("[l.name for l in order.lines if l.qty gt 2]"));
+    assertEquals ("[[Apple, 3], [Pear, 2]]", _evalStr ("[[l.name, l.qty] for l in order.lines if l.price ne null]"));
+    assertEquals ("[2, 4, 6]", _evalStr ("[x * 2 for x in range(1, 4)]"));
+    assertEquals ("[]", _evalStr ("[x for x in nothing]"));
+    // The loop variable shadows a variable of the same name
+    assertEquals ("[1, 2]", _evalStr ("[n for n in [1, 2]]"));
+    assertEquals ("7", _evalStr ("n"));
+    // Nested
+    assertEquals ("[[1, 2], [2, 4]]", _evalStr ("[[x * y for y in [1, 2]] for x in [1, 2]]"));
+    // List concatenation
+    assertEquals ("[a, 1, 2]", _evalStr ("['a'] + [x for x in [1, 2]]"));
+    assertEquals ("[1][2]", _evalStr ("'[1]' + [2]"));
+
+    for (final String sExpr : new String [] { "[x for]", "[x for 1 in y]", "[x for x of y]", "[x for in in y]", "[x for x in [1] if]" })
+      try
+      {
+        PLExpressionParser.parse (sExpr);
+        fail ("Expected a syntax error for: " + sExpr);
+      }
+      catch (final PLScriptException ex)
+      {
+        // expected
+      }
+  }
+
+  @Test
   public void testStringFunctions ()
   {
     assertEquals ("Hello", _evalStr ("capitalize('hello')"));

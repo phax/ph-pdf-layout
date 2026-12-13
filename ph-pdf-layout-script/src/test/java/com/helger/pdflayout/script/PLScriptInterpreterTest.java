@@ -17,6 +17,7 @@
 package com.helger.pdflayout.script;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -38,16 +39,21 @@ import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
 import com.helger.collection.commons.CommonsLinkedHashMap;
+import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.IPLElement;
+import com.helger.pdflayout.base.IPLRenderableObject;
+import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
+import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
+import com.helger.pdflayout.spec.PreloadFont;
 
 /**
  * End-to-end tests for {@link PLScriptInterpreter}: scripts are evaluated, rendered and the text of
@@ -308,6 +314,28 @@ public final class PLScriptInterpreterTest
     final IPLElement <?> aItem = (IPLElement <?>) aVBox.getRowElementAtIndex (0);
     final IPLElement <?> aSubItem = (IPLElement <?>) aVBox.getRowElementAtIndex (1);
     assertTrue (aSubItem.getMarginLeft () > aItem.getMarginLeft ());
+  }
+
+  @Test
+  public void testRichTextFontWeightAndRowSplittable ()
+  {
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<richtext font-weight='bold'>a *b*</richtext>" +
+                                                                                               "<richtext font-style='italic'>a **b**</richtext>" +
+                                                                                               "<table widths='*'><row splittable='false'><cell>x</cell></row><row><cell>y</cell></row></table>")),
+                                                                        null);
+    final ICommonsList <? extends IPLRenderableObject <?>> aElements = aPDF.getAllPageSets ()
+                                                                         .getFirstOrNull ()
+                                                                         .getAllElements ();
+    // Bold is the base, the markup toggles italic
+    final PLRichText aBold = (PLRichText) aElements.get (0);
+    assertEquals (PreloadFont.REGULAR_BOLD, aBold.getAllRuns ().get (0).getFontSpec ().getPreloadFont ());
+    assertEquals (PreloadFont.REGULAR_BOLD_ITALIC, aBold.getAllRuns ().get (1).getFontSpec ().getPreloadFont ());
+    final PLRichText aItalic = (PLRichText) aElements.get (1);
+    assertEquals (PreloadFont.REGULAR_ITALIC, aItalic.getAllRuns ().get (0).getFontSpec ().getPreloadFont ());
+    assertEquals (PreloadFont.REGULAR_BOLD_ITALIC, aItalic.getAllRuns ().get (1).getFontSpec ().getPreloadFont ());
+    final PLTable aTable = (PLTable) aElements.get (2);
+    assertFalse (aTable.getRowAtIndex (0).isVertSplittable ());
+    assertTrue (aTable.getRowAtIndex (1).isVertSplittable ());
   }
 
   @Test

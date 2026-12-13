@@ -84,6 +84,24 @@ final class PLScriptTextProps
     return m_aFontFamily;
   }
 
+  /**
+   * @return The font family for rich text: <code>font-weight</code> and <code>font-style</code>
+   *         select the base variant, and the bold and italic markup is relative to it - like the
+   *         nesting of <code>&lt;b&gt;</code> in a bold element in HTML.
+   */
+  @NonNull
+  PLFontFamily getRichTextFontFamily ()
+  {
+    final PLFontFamily f = m_aFontFamily;
+    if (m_bBold && m_bItalic)
+      return PLFontFamily.ofSingle (f.getBoldItalic ());
+    if (m_bBold)
+      return new PLFontFamily (f.getBold (), f.getBold (), f.getBoldItalic (), f.getBoldItalic ());
+    if (m_bItalic)
+      return new PLFontFamily (f.getItalic (), f.getBoldItalic (), f.getItalic (), f.getBoldItalic ());
+    return f;
+  }
+
   @NonNull
   PreloadFont getPreloadFont ()
   {

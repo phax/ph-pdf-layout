@@ -136,13 +136,18 @@ primary   := number | string | 'true' | 'false' | 'null'
            | name '(' ( expr ( ',' expr )* )? ')'  function call
            | '(' expr ')'
            | '[' ( expr ( ',' expr )* )? ']'      list literal
+           | '[' expr 'for' name 'in' expr ( 'if' expr )? ']'   list comprehension
            | '{' ( key ':' expr ( ',' key ':' expr )* )? '}'   map literal, key = name or string
 ```
 
 * Strings use single or double quotes; `\'`, `\"`, `\\`, `\n` and `\t` are the escapes.
 * The word operators `eq ne lt le gt ge and or not` exist because `<` and `&` must be escaped in
   XML attributes.
-* `+` adds when both operands are numbers, otherwise it concatenates strings.
+* `+` adds when both operands are numbers, concatenates two lists, and otherwise concatenates
+  strings.
+* A list comprehension creates a list from another list (or the entries of a map):
+  `[l.name for l in invoice.lines if l.amount gt 0]`. The loop variable is only visible inside the
+  brackets and shadows a variable of the same name. `for`, `in` and `if` are keywords.
 * `==`: two numbers compare numerically, otherwise the string forms are compared; `null` only
   equals `null`.
 * `<`, `>` etc.: numbers compare numerically, two values of the same comparable type (e.g. two
@@ -449,7 +454,7 @@ All renderable elements accept `id`, `anchor` (target name for internal links) a
 | `<vbox>` | `PLVBox` | `header-rows`, `splittable`, `full-width` | `<row height>` or content elements |
 | `<hbox>` | `PLHBox` | `splittable` | `<col width>` (default `*`) or content elements |
 | `<table>` | `PLTable` | `widths` (required), `header-rows`, `splittable`, `grid`, `grid-style`, `grid-range`, `margin*` | `<row>` |
-| `<row>` (table) | `PLTableRow` | `height`, `fill-color`, `border`, `padding`, `margin` (applied to all cells) | `<cell>` |
+| `<row>` (table) | `PLTableRow` | `height`, `splittable`, `fill-color`, `border`, `padding`, `margin` (applied to all cells) | `<cell>` |
 | `<cell>` | `PLTableCell` | `colspan` | one item or text |
 | `<list>` | `PLBulletPointList` | `type`, `marker`, `marker-width`, `splittable` | `<item>` |
 | `<item>` | list item | `marker` | one item or text |
@@ -477,8 +482,9 @@ Notes:
   `*italic*`, `__underline__`, `~~strike~~`, `{color:#ff0000}`, `{link[https://...]}...{link}`,
   ...). Values of expressions are *escaped*, so data can never inject markup; wrap a value in
   `raw(...)` to insert markup on purpose. `<br/>` produces a hard line break. The font family,
-  size and colour come from the text properties; `font-weight`/`font-style` are ignored there, as
-  bold and italic are part of the markup.
+  size and colour come from the text properties. `font-weight` and `font-style` select the base
+  variant of the font family, and the bold and italic markup is relative to it: in a
+  `font-weight="bold"` rich text, `*x*` is bold italic.
 * **Rich text blocks.** `<richtext-blocks>` uses the line prefixes of `PLRichTextBlocks`: `--`
   indents, `-+` is a bullet item, `-#` a numbered item and `-!` ends the indentation; every
   leading space before the prefix is one more level. Each line of the content is one markup line

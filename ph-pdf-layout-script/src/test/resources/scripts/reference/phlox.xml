@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!--
+  The PDF layout of the default template of phlox (https://github.com/phax/phlox), the visualiser of EN 16931
+  invoices, for the parts that the minimal example invoice uses.
+
+  The variable "invoice" contains the invoice: plain values, dates and amounts, and the names of the codes. All
+  formatting is done here. The function phloxColumnWidths (registered from Java) calculates the column widths of a
+  table from the texts of its cells, like phlox does.
+-->
+<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" locale="en" font-size="10"
+          title="Invoice: #{invoice.number}" author="#{invoice.seller.name}"
+          subject="EN 16931:2026 Invoice" keywords="EN 16931, Invoice, phlox" language="en">
+  <!-- The colours of the default theme -->
+  <style id="accent-text" color="#245c64" />
+  <style id="muted" color="#667085" />
+  <style id="faint" color="#98a2b3" />
+  <!-- A block with the paragraph gap below -->
+  <style id="block" margin-bottom="4" />
+  <!-- The heading of a section: upper case, bold, kept together with the following content -->
+  <style id="section-heading" margin-top="8" margin-bottom="3" splittable="false" />
+  <style id="cell" border-bottom="0.5 #e4e7ec" />
+  <style id="header-cell" border-bottom="1 #1d2433" />
+
+  <!-- A table of label/value pairs: "rows" is a list of [label, value, bold], "cellPercent" the width of the cell
+       of the row the table is in -->
+  <macro name="key-value-table">
+    <param name="rows" />
+    <param name="cellPercent" />
+    <param name="valueAlign" default="'left'" />
+    <param name="color" default="'black'" />
+    <table widths="#{phloxColumnWidths ([[r[0], r[1]] for r in rows], 0, cellPercent)}">
+      <for-each var="r" in="rows">
+        <row splittable="false">
+          <cell style="cell">
+            <box padding="3"><richtext font-weight="#{r[2] ? 'bold' : null}" color="#{color}">#{r[0]}</richtext></box>
+          </cell>
+          <cell style="cell">
+            <box padding="3" h-align="#{valueAlign}">
+              <richtext font-weight="#{r[2] ? 'bold' : null}" color="#{color}" text-align="#{valueAlign}">#{r[1]}</richtext>
+            </box>
+          </cell>
+        </row>
+      </for-each>
+    </table>
+  </macro>
+
+  <!-- A table with a header row: "headers" are the texts of the header, "aligns" the alignment of each column and
+       "rows" the texts of the cells; the column "boldColumn" is bold -->
+  <macro name="data-table">
+    <param name="headers" />
+    <param name="aligns" />
+    <param name="rows" />
+    <param name="boldColumn" default="-1" />
+    <param name="cellPercent" default="null" />
+    <table widths="#{phloxColumnWidths ([headers] + rows, 1, cellPercent)}" header-rows="1">
+      <row splittable="false">
+        <for-each var="h" in="headers" index="i">
+          <cell style="header-cell">
+            <box padding="3" h-align="#{aligns[i]}">
+              <richtext font-weight="bold" font-size="7.5" style="muted" text-align="#{aligns[i]}">#{upper(h)}</richtext>
+            </box>
+          </cell>
+        </for-each>
+      </row>
+      <for-each var="r" in="rows">
+        <row splittable="false">
+          <for-each var="c" in="r" index="i">
+            <cell style="cell">
+              <box padding="3" h-align="#{aligns[i]}">
+                <richtext font-weight="#{i eq boldColumn ? 'bold' : null}" text-align="#{aligns[i]}">#{c}</richtext>
+              </box>
+            </cell>
+          </for-each>
+        </row>
+      </for-each>
+    </table>
+  </macro>
+
+  <macro name="section-heading">
+    <param name="title" />
+    <box style="section-heading">
+      <richtext font-weight="bold" font-size="8" style="muted" splittable="false">#{upper(title)}</richtext>
+    </box>
+  </macro>
+
+  <!-- A horizontal rule -->
+  <macro name="rule">
+    <param name="border" />
+    <box margin="4 0" border-top="#{border}"><spacer height="1" /></box>
+  </macro>
+
+  <!-- A party: label and name -->
+  <macro name="party">
+    <param name="label" />
+    <param name="party" />
+    <vbox>
+      <box style="block"><richtext font-weight="bold" font-size="7.5" style="muted">#{label}</richtext></box>
+      <box style="block"><richtext font-weight="bold" font-size="11">#{party.name}</richtext></box>
+    </vbox>
+  </macro>
+
+  <!-- The prefix of amounts: the currency symbol and a non-breaking space -->
+  <let name="money" value="invoice.currencySymbol + '&#160;'" />
+
+  <pageset size="A4" margin="56.692913">
+    <!-- The header from the second page on -->
+    <first-page-header />
+    <header>
+      <box margin-top="28.346457" margin-bottom="4">
+        <vbox>
+          <box style="block">
+            <richtext font-size="7.5" style="faint">#{invoice.seller.name} · Invoice #{invoice.number}</richtext>
+          </box>
+        </vbox>
+      </box>
+    </header>
+    <footer>
+      <vbox>
+        <box margin-top="4">
+          <vbox>
+            <box style="block">
+              <richtext font-size="7.5" style="faint" replace-placeholders="true">#{invoice.number} · Page ${total-page-number} of ${total-page-count}</richtext>
+            </box>
+          </vbox>
+        </box>
+        <!-- The attribution of phlox -->
+        <box margin-top="4" h-align="right">
+          <richtext font-size="6" color="#d3d3d3" text-align="right">{link[https://github.com/phax/phlox]}Generated by phlox · open-source edition · github.com/phax/phlox{link}</richtext>
+        </box>
+      </vbox>
+    </footer>
+
+    <!-- Title and document data -->
+    <box style="block" splittable="false">
+      <hbox splittable="false">
+        <col width="*">
+          <box>
+            <vbox>
+              <box style="block"><richtext font-weight="bold" font-size="8.5" style="accent-text">#{invoice.typeLabel}</richtext></box>
+              <box margin-bottom="6" splittable="false">
+                <richtext font-weight="bold" font-size="18" splittable="false">#{invoice.number}</richtext>
+              </box>
+              <call macro="key-value-table" cellPercent="#{100}"
+                    rows="#{[['Invoice issue date', formatDate (invoice.issueDate, 'MMMM d, yyyy'), false],
+                             ['Invoice currency code', invoice.currency, false],
+                             ['Invoice type code', invoice.typeCode + ' — ' + invoice.typeCodeName, false]]}" />
+            </vbox>
+          </box>
+        </col>
+      </hbox>
+    </box>
+    <call macro="rule" border="1.5 #245c64" />
+
+    <!-- Seller and buyer -->
+    <box style="block" splittable="false">
+      <hbox splittable="false">
+        <col width="*"><box margin-right="14"><call macro="party" label="Seller" party="#{invoice.seller}" /></box></col>
+        <col width="*"><box><call macro="party" label="Buyer" party="#{invoice.buyer}" /></box></col>
+      </hbox>
+    </box>
+    <call macro="rule" border="0.75 #808080" />
+
+    <!-- The row of the further parties (payee, tax representative, delivery) - empty for this invoice -->
+    <box style="block" splittable="false"><hbox splittable="false" /></box>
+
+    <!-- The invoice lines -->
+    <call macro="section-heading" title="Invoice lines" />
+    <call macro="data-table"
+          headers="#{['#', 'Description', 'Qty', 'Unit price', 'VAT', 'Line total']}"
+          aligns="#{['right', 'left', 'right', 'right', 'right', 'right']}"
+          rows="#{[[l.id,
+                    l.name,
+                    str (l.quantity) + ' ' + l.unitName,
+                    money + formatNumber (l.price, '#,##0.00'),
+                    l.vatCategoryName + ' ' + formatNumber (l.vatRate, '0.00') + '%',
+                    money + formatNumber (l.netAmount, '#,##0.00')] for l in invoice.lines]}"
+          boldColumn="#{1}" />
+
+    <!-- VAT breakdown and totals -->
+    <box style="block" splittable="false">
+      <hbox splittable="false">
+        <col width="*">
+          <box margin-right="14">
+            <vbox>
+              <call macro="section-heading" title="VAT breakdown" />
+              <call macro="data-table"
+                    headers="#{['VAT category', 'Taxable amount', 'VAT rate', 'VAT amount']}"
+                    aligns="#{['left', 'right', 'right', 'right']}" cellPercent="#{58}"
+                    rows="#{[[v.categoryName,
+                              money + formatNumber (v.taxableAmount, '#,##0.00'),
+                              formatNumber (v.rate, '0.00') + '%',
+                              money + formatNumber (v.taxAmount, '#,##0.00')] for v in invoice.vatBreakdown]}" />
+            </vbox>
+          </box>
+        </col>
+        <col width="42%">
+          <box>
+            <vbox>
+              <box style="block" padding="8" fill-color="#f6f7f9">
+                <vbox>
+                  <call macro="key-value-table" valueAlign="right" cellPercent="#{42}"
+                        rows="#{[['Sum of invoice line net amounts', money + formatNumber (invoice.totals.lineNet, '#,##0.00'), false],
+                                 ['Invoice total amount without VAT', money + formatNumber (invoice.totals.withoutVat, '#,##0.00'), false],
+                                 ['Invoice total VAT amount', money + formatNumber (invoice.totals.vat, '#,##0.00'), false],
+                                 ['Invoice total amount with VAT', money + formatNumber (invoice.totals.withVat, '#,##0.00'), true]]}" />
+                </vbox>
+              </box>
+              <box style="block" padding="8" fill-color="#245c64">
+                <vbox>
+                  <call macro="key-value-table" valueAlign="right" color="white" cellPercent="#{42}"
+                        rows="#{[['Amount due', money + formatNumber (invoice.totals.due, '#,##0.00'), true]]}" />
+                </vbox>
+              </box>
+            </vbox>
+          </box>
+        </col>
+      </hbox>
+    </box>
+
+    <box style="block">
+      <richtext font-size="7.5" style="muted">Specification identifier: #{invoice.specificationId} · Business process type: #{invoice.businessProcess}</richtext>
+    </box>
+  </pageset>
+</document>

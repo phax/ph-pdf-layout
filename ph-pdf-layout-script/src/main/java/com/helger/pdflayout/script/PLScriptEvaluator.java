@@ -76,6 +76,7 @@ import com.helger.pdflayout.element.special.PLSpacerY;
 import com.helger.pdflayout.element.table.EPLTableGridType;
 import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.table.PLTableCell;
+import com.helger.pdflayout.element.table.PLTableRow;
 import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.render.IPreRenderContextCustomizer;
@@ -894,7 +895,7 @@ final class PLScriptEvaluator
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
     final PLRichText ret = PLRichText.createFromMarkup (_getTextContent (aElement, aScope, true),
-                                                        aProps.getFontFamily (),
+                                                        aProps.getRichTextFontFamily (),
                                                         aProps.getFontSize (),
                                                         aProps.getColor ())
                                      .setLineSpacing (aProps.getLineSpacing ())
@@ -1032,7 +1033,7 @@ final class PLScriptEvaluator
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
     final PLVBox ret = new PLVBox ().setFullWidth (true);
     for (final IPLElement <?> aBlock : PLRichTextBlocks.parseMarkup (_getBlocksMarkup (aElement, aScope),
-                                                                      aProps.getFontFamily (),
+                                                                      aProps.getRichTextFontFamily (),
                                                                       aProps.getFontSize (),
                                                                       aProps.getColor ()))
       ret.addRow (aBlock);
@@ -1161,6 +1162,7 @@ final class PLScriptEvaluator
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
     final HeightSpec aHeight = aAttrs.getHeightSpec ("height");
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     final ICommonsOrderedMap <String, Object> aCellDefaults = aAttrs.getEvaluatedValues (CELL_DEFAULT_ATTRS);
     aAttrs.checkAllOwnAttributesUsed ();
 
@@ -1172,10 +1174,9 @@ final class PLScriptEvaluator
                                      ">");
       aCells.add (_createTableCell (e, s, p, aCellDefaults));
     });
-    if (aHeight != null)
-      aTable.addRow (aCells, aHeight);
-    else
-      aTable.addRow (aCells);
+    final PLTableRow aRow = aHeight != null ? aTable.addAndReturnRow (aCells, aHeight) : aTable.addAndReturnRow (aCells);
+    if (aSplittable != null)
+      aRow.setVertSplittable (aSplittable.booleanValue ());
   }
 
   /**
