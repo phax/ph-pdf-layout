@@ -584,6 +584,8 @@ final class PLScriptEvaluator
               sPart = bRichText ? escapeMarkup (sValue) : sValue;
               bEscapable = true;
             }
+            // The whole text is limited, not only each value
+            PLScriptValues.checkStringLength (aScope, (long) aSB.length () + sPart.length ());
             _appendPart (aSB, aEscapable, sPart, bEscapable, bRichText, aFromValue);
             // The value is the end of the text; an inserted escape character is before it
             aFromValue.set (aSB.length () - sPart.length (), aSB.length ());
@@ -1156,32 +1158,58 @@ final class PLScriptEvaluator
     return ret;
   }
 
-  /**
-   * @return <code>true</code> if only spaces follow the last line break of the text, so that the
-   *         next character starts a line.
-   */
-  private static boolean _isAtLineStart (@NonNull final CharSequence aText)
+  private static boolean _isBlockMarker (final char c1, final char c2)
   {
-    int nIndex = aText.length () - 1;
-    while (nIndex >= 0 && aText.charAt (nIndex) == ' ')
-      nIndex--;
-    return nIndex < 0 || aText.charAt (nIndex) == '\n';
+    return c1 == '-' && (c2 == '-' || c2 == '+' || c2 == '#' || c2 == '!');
   }
 
   /**
-   * Escape the line markers of <code>&lt;richtext-blocks&gt;</code> in a value, so that a value never
-   * creates a list item or a reset. The first line of the value is only escaped if the value starts
-   * a line: in the middle of a line, a marker has no meaning and an escape would be shown.
+   * Escape the line markers of <code>&lt;richtext-blocks&gt;</code> that are created by values of
+   * expressions, also across the boundary of a value and the text before or after it (e.g.
+   * <code>#{a}#{b}</code> with "-" and "!x"). A marker at the start of a line (after spaces) gets a
+   * backslash if one of its two characters comes from an escaped value; markers of the script and of
+   * <code>raw()</code> stay active.
    */
-  @NonNull
-  private static String _escapeBlockValue (@NonNull final String sValue, final boolean bAtLineStart)
+  private static void _protectBlockMarkers (@NonNull final StringBuilder aSB,
+                                            @NonNull final BitSet aFromValue,
+                                            @NonNull final BitSet aEscapable)
   {
-    if (bAtLineStart)
-      return PLRichTextBlocks.escapeLineMarkers (sValue);
-    final int nLineBreak = sValue.indexOf ('\n');
-    if (nLineBreak < 0)
-      return sValue;
-    return sValue.substring (0, nLineBreak + 1) + PLRichTextBlocks.escapeLineMarkers (sValue.substring (nLineBreak + 1));
+    final int nLen = aSB.length ();
+    final StringBuilder aOut = new StringBuilder (nLen + 8);
+    final BitSet aOutFromValue = new BitSet ();
+    boolean bLineStart = true;
+    int i = 0;
+    while (i < nLen)
+    {
+      if (bLineStart)
+      {
+        while (i < nLen && aSB.charAt (i) == ' ')
+        {
+          aOutFromValue.set (aOut.length (), aFromValue.get (i));
+          aOut.append (' ');
+          i++;
+        }
+        if (i + 1 < nLen &&
+            _isBlockMarker (aSB.charAt (i), aSB.charAt (i + 1)) &&
+            (aEscapable.get (i) || aEscapable.get (i + 1)))
+        {
+          aOutFromValue.set (aOut.length (), aFromValue.get (i));
+          aOut.append ('\\');
+        }
+        bLineStart = false;
+        continue;
+      }
+      final char c = aSB.charAt (i);
+      aOutFromValue.set (aOut.length (), aFromValue.get (i));
+      aOut.append (c);
+      if (c == '\n')
+        bLineStart = true;
+      i++;
+    }
+    aSB.setLength (0);
+    aSB.append (aOut);
+    aFromValue.clear ();
+    aFromValue.or (aOutFromValue);
   }
 
   /**
@@ -1218,8 +1246,9 @@ final class PLScriptEvaluator
             }
             final boolean bRaw = aValue instanceof PLRawMarkup;
             final String sPart = aValue instanceof final PLRawMarkup aRaw ? aRaw.getMarkup ()
-                                                                         : _escapeBlockValue (escapeMarkup (PLScriptValues.getAsString (aValue)),
-                                                                                              _isAtLineStart (aSB));
+                                                                         : escapeMarkup (PLScriptValues.getAsString (aValue));
+            // The whole text is limited, not only each value
+            PLScriptValues.checkStringLength (aScope, (long) aSB.length () + sPart.length ());
             _appendPart (aSB, aEscapable, sPart, !bRaw, true, aFromValue);
             // The value is the end of the text; an inserted escape character is before it
             aFromValue.set (aSB.length () - sPart.length (), aSB.length ());
@@ -1239,6 +1268,9 @@ final class PLScriptEvaluator
           aSB.append ('\n');
         }
     }
+
+    // Values never create line markers
+    _protectBlockMarkers (aSB, aFromValue, aEscapable);
 
     // Split into lines: leading literal spaces, and the rest with collapsed literal whitespace
     final ICommonsList <String> aRests = new CommonsArrayList <> ();

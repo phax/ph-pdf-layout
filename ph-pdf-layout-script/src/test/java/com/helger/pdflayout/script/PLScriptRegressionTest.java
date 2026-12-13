@@ -347,6 +347,53 @@ public final class PLScriptRegressionTest
   }
 
   @Test
+  public void testDataURLSizeWithPadding ()
+  {
+    assertEquals (1, PLScriptDataURL.getMaxDecodedLength ("data:;base64,TQ=="));
+    assertEquals (2, PLScriptDataURL.getMaxDecodedLength ("data:;base64,TWE="));
+    assertEquals (3, PLScriptDataURL.getMaxDecodedLength ("data:;base64,TWFu"));
+    // Without padding
+    assertEquals (4, PLScriptDataURL.getMaxDecodedLength ("data:;base64,TWFuTQ"));
+  }
+
+  @Test
+  public void testTextLengthIsLimited ()
+  {
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().setMaxStringLength (1000);
+    for (final String sElement : new String [] { "text", "richtext", "richtext-blocks" })
+      _assertError (aInterpreter,
+                    _doc ("<" + sElement + ">#{repeat ('x', 600)}#{repeat ('x', 600)}</" + sElement + ">"),
+                    null,
+                    "maximum string length of 1000");
+    aInterpreter.createLayout (PLScript.parse (_doc ("<text>#{repeat ('x', 400)}#{repeat ('x', 400)}</text>")), null);
+  }
+
+  @Test
+  public void testBlockMarkersAcrossValues () throws Exception
+  {
+    final String sXML = _doc ("<richtext-blocks>#{a}#{b}\n-#{c}\n#{raw ('-+item')}</richtext-blocks>");
+    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
+                                                                            Map.of ("a", "-", "b", "!keep this", "c", "+x")));
+    assertTrue (sText, sText.contains ("-!keep this"));
+    assertTrue (sText, sText.contains ("-+x"));
+    // raw() may create a list item
+    assertTrue (sText, sText.contains ("\u2022 item"));
+  }
+
+  @Test
+  public void testFormatNumberPattern ()
+  {
+    _assertError (new PLScriptInterpreter (),
+                  _doc ("<text>#{formatNumber (1, '0.' + repeat ('0', 1001))}</text>"),
+                  null,
+                  "requires more than 1000 digits");
+    _assertError (new PLScriptInterpreter ().setMaxStringLength (10),
+                  _doc ("<text>#{formatNumber (1, '0.00000000000')}</text>"),
+                  null,
+                  "maximum string length of 10");
+  }
+
+  @Test
   public void testCloneKeepsProtectedBuiltIns ()
   {
     final PLScriptFunctionRegistry aClone = PLScriptFunctionRegistry.createWithBuiltIns ().getClone ();

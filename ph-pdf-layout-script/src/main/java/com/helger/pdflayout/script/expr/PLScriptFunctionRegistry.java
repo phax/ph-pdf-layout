@@ -787,8 +787,18 @@ public class PLScriptFunctionRegistry
         {
           throw new PLScriptException ("Invalid number pattern '" + sPattern + "'", ex);
         }
+      // A pattern can require any number of digits
+      if (aFormat.getMinimumIntegerDigits () > PLScriptValues.MAX_NUMBER_DIGITS ||
+          aFormat.getMinimumFractionDigits () > PLScriptValues.MAX_NUMBER_DIGITS)
+        throw new PLScriptException ("The number pattern '" +
+                                     sPattern.substring (0, Math.min (sPattern.length (), 40)) +
+                                     "' requires more than " +
+                                     PLScriptValues.MAX_NUMBER_DIGITS +
+                                     " digits");
       aFormat.setRoundingMode (RoundingMode.HALF_UP);
-      return aFormat.format (PLScriptValues.getAsBigDecimal (a.get (0)));
+      final String ret = aFormat.format (PLScriptValues.getAsBigDecimal (a.get (0)));
+      PLScriptValues.checkStringLength (c, ret.length ());
+      return ret;
     });
     register ("formatCurrency", (c, a) -> {
       _checkArgCount ("formatCurrency", a, 2, 3);

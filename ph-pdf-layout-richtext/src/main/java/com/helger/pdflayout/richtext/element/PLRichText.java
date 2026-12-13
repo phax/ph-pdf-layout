@@ -34,6 +34,7 @@ import com.helger.annotation.Nonnegative;
 import com.helger.annotation.OverridingMethodsMustInvokeSuper;
 import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.annotation.style.ReturnsMutableCopy;
+import com.helger.annotation.style.VisibleForTesting;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.state.EChange;
 import com.helger.base.tostring.ToStringGenerator;
@@ -243,54 +244,50 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     return ret != null ? ret : sPlaceholder;
   }
 
-  private static boolean _isMergeable (@NonNull final PLRichTextRun aRun1, @NonNull final PLRichTextRun aRun2)
+  private static boolean _isMergeable (@NonNull final PLRichTextSegment aSeg1, @NonNull final PLRichTextSegment aSeg2)
   {
-    return aRun1.getFontSpec ().equals (aRun2.getFontSpec ()) &&
-           !aRun1.hasAnyAnnotation () &&
-           !aRun2.hasAnyAnnotation () &&
-           aRun1.getBaselineOffsetScale () == aRun2.getBaselineOffsetScale ();
+    return aSeg1.getFontSpec ().equals (aSeg2.getFontSpec ()) &&
+           aSeg1.annotations ().isEmpty () &&
+           aSeg2.annotations ().isEmpty () &&
+           aSeg1.getBaselineOffsetScale () == aSeg2.getBaselineOffsetScale ();
   }
 
   /**
-   * Get the runs for rendering: each placeholder becomes a text run with its value. A value is
-   * merged with the text runs before and after it if they look the same, so that the text is drawn
-   * as one piece like a text without placeholder.
+   * Merge the segments of the placeholder values with the segments of the same line before and
+   * after them, if they look the same. The layout keeps a placeholder as one unbreakable segment;
+   * merging it for drawing means that the text is drawn as one piece, like a text without
+   * placeholder.
    */
   @NonNull
-  private ICommonsList <PLRichTextRun> _getRunsWithValues (@NonNull final UnaryOperator <String> aPlaceholderText)
+  private static ICommonsList <PLRichTextLine> _getLinesMergedForDrawing (@NonNull final ICommonsList <PLRichTextLine> aLines)
   {
-    final ICommonsList <PLRichTextRun> ret = new CommonsArrayList <> (m_aRuns.size ());
-    // Merge only with the text around a placeholder
-    boolean bMergeNext = false;
-    for (final PLRichTextRun aRun : m_aRuns)
+    final ICommonsList <PLRichTextLine> ret = new CommonsArrayList <> (aLines.size ());
+    for (final PLRichTextLine aLine : aLines)
     {
-      final PLRichTextRun aLast = ret.getLastOrNull ();
-      if (aRun.isPlaceholder ())
+      final ICommonsList <PLRichTextSegment> aSegments = new CommonsArrayList <> ();
+      // Does the last segment contain a placeholder value?
+      boolean bLastHasPlaceholder = false;
+      for (final PLRichTextSegment aSeg : aLine.segments ())
       {
-        final PLRichTextRun aValue = new PLRichTextRun (aPlaceholderText.apply (aRun.getPlaceholder ()),
-                                                        aRun.getFontSpec (),
-                                                        aRun.getAllAnnotations (),
-                                                        aRun.getBaselineOffsetScale ());
-        if (aLast != null && _isMergeable (aLast, aValue))
-          ret.setLast (new PLRichTextRun (aLast.getText () + aValue.getText (),
-                                          aLast.getFontSpec (),
-                                          null,
-                                          aLast.getBaselineOffsetScale ()));
+        final PLRichTextSegment aLast = aSegments.getLastOrNull ();
+        final boolean bIsPlaceholder = aSeg.getPlaceholder () != null;
+        if (aLast != null && (bIsPlaceholder || bLastHasPlaceholder) && _isMergeable (aLast, aSeg))
+        {
+          aSegments.setLast (new PLRichTextSegment (aLast.getText () + aSeg.getText (),
+                                                    aLast.getFontSpec (),
+                                                    aLast.getLoadedFont (),
+                                                    aLast.getWidth () + aSeg.getWidth (),
+                                                    aLast.annotations (),
+                                                    aLast.getBaselineOffsetScale ()));
+          bLastHasPlaceholder = true;
+        }
         else
-          ret.add (aValue);
-        bMergeNext = true;
+        {
+          aSegments.add (aSeg);
+          bLastHasPlaceholder = bIsPlaceholder;
+        }
       }
-      else
-      {
-        if (bMergeNext && aLast != null && _isMergeable (aLast, aRun))
-          ret.setLast (new PLRichTextRun (aLast.getText () + aRun.getText (),
-                                          aLast.getFontSpec (),
-                                          null,
-                                          aLast.getBaselineOffsetScale ()));
-        else
-          ret.add (aRun);
-        bMergeNext = false;
-      }
+      ret.add (new PLRichTextLine (aSegments, aLine.getWidth (), aLine.isEndsWithHardBreak ()));
     }
     return ret;
   }
@@ -560,10 +557,11 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     {
       // The values of this page; a placeholder without value is shown with its name
       final ICommonsOrderedMap <String, String> aValues = aCtx.getAllPlaceholders ();
-      m_aPreparedLines = _layout (_getRunsWithValues (x -> aValues.getOrDefault (x, x)),
-                                  getPrepareAvailableSize ().getWidth () - getOutlineXSum (),
-                                  m_aLoadedFonts,
-                                  x -> x);
+      // The placeholders stay unbreakable in the layout; they are merged only for drawing
+      m_aPreparedLines = _getLinesMergedForDrawing (_layout (m_aRuns,
+                                                             getPrepareAvailableSize ().getWidth () - getOutlineXSum (),
+                                                             m_aLoadedFonts,
+                                                             x -> aValues.getOrDefault (x, x)));
       return EChange.CHANGED;
     }
     return EChange.UNCHANGED;
@@ -903,7 +901,7 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
                                            @NonNull final String sIDSuffix)
   {
     final ICommonsList <PLRichTextLine> aLineCopy = new CommonsArrayList <> (aLines);
-    final ICommonsList <PLRichTextRun> aFragmentRuns = _runsFromLines (aLineCopy);
+    final ICommonsList <PLRichTextRun> aFragmentRuns = getRunsFromLines (aLineCopy);
 
     final PLRichText aNew = new PLRichText (aFragmentRuns);
     aNew.setBasicDataFrom (this);
@@ -934,7 +932,7 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     return PLRichTextRun.createPlaceholder (sPlaceholder.substring (2, sPlaceholder.length () - 1),
                                             aSeg.getFontSpec (),
                                             aSeg.annotations (),
-                                            0f);
+                                            aSeg.getBaselineOffsetScale ());
   }
 
   /**
@@ -942,7 +940,8 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
    * fragment object's {@code getAllRuns()} reflects the lines it actually holds.
    */
   @NonNull
-  private static ICommonsList <PLRichTextRun> _runsFromLines (@NonNull final ICommonsList <PLRichTextLine> aLines)
+  @VisibleForTesting
+  static ICommonsList <PLRichTextRun> getRunsFromLines (@NonNull final ICommonsList <PLRichTextLine> aLines)
   {
     final ICommonsList <PLRichTextRun> aRuns = new CommonsArrayList <> ();
     final int nLineCount = aLines.size ();
@@ -954,7 +953,10 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
         if (aSeg.getPlaceholder () != null)
           aRuns.add (_getPlaceholderRun (aSeg));
         else
-          aRuns.add (new PLRichTextRun (aSeg.getText (), aSeg.getFontSpec (), aSeg.annotations ()));
+          aRuns.add (new PLRichTextRun (aSeg.getText (),
+                                        aSeg.getFontSpec (),
+                                        aSeg.annotations (),
+                                        aSeg.getBaselineOffsetScale ()));
       }
       if (nL < nLineCount - 1)
       {

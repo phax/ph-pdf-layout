@@ -29,6 +29,7 @@ import org.jspecify.annotations.NonNull;
 import org.junit.Test;
 
 import com.helger.base.io.nonblocking.NonBlockingByteArrayOutputStream;
+import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
@@ -104,6 +105,36 @@ public final class PLRichTextPlaceholderTest
     assertTrue (sPage1, sPage1.contains ("Page 1 of 2 " + LITERAL));
     final String sPage2 = _getText (_createPageSetWithFooter (), 2);
     assertTrue (sPage2, sPage2.contains ("Page 2 of 2 " + LITERAL));
+  }
+
+  @Test
+  public void testValueIsNeverWrapped () throws IOException, PDFCreationException
+  {
+    // A value with spaces that is wider than the footer stays one piece
+    final PLPageSet aPS = new PLPageSet (PDRectangle.A6).setMargin (20);
+    aPS.addElement (new PLText ("body", new FontSpec (PreloadFont.REGULAR, 10f)));
+    aPS.setPageFooter (PLRichText.createFromMarkup ("A {placeholder:custom} B", PLFontFamily.regular (), 10f, PLColor.BLACK));
+    aPS.setPreRenderContextCustomizer (aCtx -> aCtx.addPlaceholder ("$" + "{custom}",
+                                                                    "one two three four five six seven eight nine ten eleven twelve"));
+    final String sText = _getText (aPS, 1);
+    assertTrue (sText, sText.contains ("one two three four five six seven eight nine ten eleven twelve"));
+  }
+
+  @Test
+  public void testRunsFromLinesKeepTheBaseline ()
+  {
+    final FontSpec aFont = new FontSpec (PreloadFont.REGULAR, 10f);
+    final ICommonsList <PLRichTextSegment> aSegments = new CommonsArrayList <> ();
+    aSegments.add (new PLRichTextSegment ("x", aFont, null, 1f, new CommonsArrayList <> (), -0.4f));
+    aSegments.add (new PLRichTextSegment ("2", aFont, null, 1f, new CommonsArrayList <> (), 0.15f, LITERAL));
+    final ICommonsList <PLRichTextRun> aRuns = PLRichText.getRunsFromLines (new CommonsArrayList <> (new PLRichTextLine (aSegments,
+                                                                                                                       2f,
+                                                                                                                       true)));
+    assertEquals (2, aRuns.size ());
+    assertEquals (-0.4f, aRuns.get (0).getBaselineOffsetScale (), 0f);
+    assertTrue (aRuns.get (1).isPlaceholder ());
+    assertEquals (LITERAL, aRuns.get (1).getPlaceholder ());
+    assertEquals (0.15f, aRuns.get (1).getBaselineOffsetScale (), 0f);
   }
 
   @Test
