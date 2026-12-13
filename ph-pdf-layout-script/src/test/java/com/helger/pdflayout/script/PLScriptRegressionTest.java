@@ -215,6 +215,19 @@ public final class PLScriptRegressionTest
   }
 
   @Test
+  public void testBlockMarkersInValues () throws Exception
+  {
+    // Values never create list items or resets; raw() may
+    final String sXML = _doc ("<richtext-blocks>#{a}\nText #{b}\n#{raw ('-+item')}</richtext-blocks>");
+    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
+                                                                            Map.of ("a", "-!keep this", "b", "x -+ y\n-# z")));
+    assertTrue (sText, sText.contains ("-!keep this"));
+    assertTrue (sText, sText.contains ("Text x -+ y"));
+    assertTrue (sText, sText.contains ("-# z"));
+    assertTrue (sText, sText.contains ("\u2022 item"));
+  }
+
+  @Test
   public void testCloneKeepsProtectedBuiltIns ()
   {
     final PLScriptFunctionRegistry aClone = PLScriptFunctionRegistry.createWithBuiltIns ().getClone ();

@@ -542,7 +542,9 @@ Notes:
   leading space before the prefix is one more level. Each line of the content is one markup line
   (`<br/>` also starts a new line). The common indentation of the lines is removed, so the XML can
   be indented normally while the relative indentation remains. Values are escaped like in
-  `<richtext>` and keep their whitespace. The blocks are stacked in a full width `PLVBox`.
+  `<richtext>` and keep their whitespace; a value that starts a line never creates a prefix (it is
+  escaped with a backslash, e.g. `\-+`, which shows the prefix as text). `raw()` values are not
+  escaped. The blocks are stacked in a full width `PLVBox`.
 * **Item content.** Elements that hold exactly one item (`box`, `cell`, `item`, `col`, `row` of a
   vbox, `link`, `header`, ...) accept either elements or plain text. Plain text is a shortcut for
   `<text>` with the inherited text properties. Several elements are stacked in a `PLVBox`.

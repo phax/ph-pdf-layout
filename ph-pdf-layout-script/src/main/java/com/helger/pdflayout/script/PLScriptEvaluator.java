@@ -1080,6 +1080,34 @@ final class PLScriptEvaluator
   }
 
   /**
+   * @return <code>true</code> if only spaces follow the last line break of the text, so that the
+   *         next character starts a line.
+   */
+  private static boolean _isAtLineStart (@NonNull final CharSequence aText)
+  {
+    int nIndex = aText.length () - 1;
+    while (nIndex >= 0 && aText.charAt (nIndex) == ' ')
+      nIndex--;
+    return nIndex < 0 || aText.charAt (nIndex) == '\n';
+  }
+
+  /**
+   * Escape the line markers of <code>&lt;richtext-blocks&gt;</code> in a value, so that a value never
+   * creates a list item or a reset. The first line of the value is only escaped if the value starts
+   * a line: in the middle of a line, a marker has no meaning and an escape would be shown.
+   */
+  @NonNull
+  private static String _escapeBlockValue (@NonNull final String sValue, final boolean bAtLineStart)
+  {
+    if (bAtLineStart)
+      return PLRichTextBlocks.escapeLineMarkers (sValue);
+    final int nLineBreak = sValue.indexOf ('\n');
+    if (nLineBreak < 0)
+      return sValue;
+    return sValue.substring (0, nLineBreak + 1) + PLRichTextBlocks.escapeLineMarkers (sValue.substring (nLineBreak + 1));
+  }
+
+  /**
    * Get the markup of a <code>&lt;richtext-blocks&gt;</code> element. Line breaks are kept, as
    * the blocks are line based. The common indentation of the literal lines is removed, so that the
    * relative indentation (one space per nesting level) remains. Within a line, literal whitespace
@@ -1114,7 +1142,7 @@ final class PLScriptEvaluator
             if (aValue instanceof final PLRawMarkup aRaw)
               aSB.append (aRaw.getMarkup ());
             else
-              aSB.append (escapeMarkup (PLScriptValues.getAsString (aValue)));
+              aSB.append (_escapeBlockValue (escapeMarkup (PLScriptValues.getAsString (aValue)), _isAtLineStart (aSB)));
             aFromValue.set (nStart, aSB.length ());
           }
       }

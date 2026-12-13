@@ -174,6 +174,7 @@ Markup syntax (Markdown / CommonMark style for bold, italic and line breaks; the
 | `  \n` (two-or-more trailing spaces) | CommonMark **hard line break** |
 | `\<newline>` (backslash immediately before the line ending) | CommonMark **hard line break** |
 | `-+ item`, `-#  item`, `-- item`, `-!` (line-start) | bullet item, numbered item, plain indent, end-indent block |
+| `\-+ text` (line-start) | an escaped prefix: the line is plain text `-+ text` (`PLRichTextBlocks.escapeLineMarkers`) |
 
 ## How to use it
 
@@ -303,6 +304,7 @@ v8.4.6 - work in progress
 * `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
 * Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
 * Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
+* `ph-pdf-layout-richtext`: a backslash before a line prefix of `PLRichTextBlocks` (e.g. `\-+`) makes the line plain text; added `PLRichTextBlocks.escapeLineMarkers` for untrusted text
 * Added `PLPlaceholderHelper`: placeholders can be escaped as `$${` (shown as `${`, never replaced); use `PLPlaceholderHelper.escape` for untrusted text in texts with replaced placeholders. `PLText` and `PLRichText` replace placeholders with `PLPlaceholderHelper.replace` in one pass, so the value of a placeholder is no longer searched for further placeholders. A literal `$${` in a text with replaced placeholders is now shown as `${`
 * A `PLText` without placeholder replacement now shows placeholders like `${total-page-count}` as they are. So far they were shown with the width estimate (e.g. `XX`)
 * `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
