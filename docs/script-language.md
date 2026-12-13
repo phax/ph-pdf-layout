@@ -277,6 +277,7 @@ are rejected. Use percentages for weighted columns.
 
 ```
 document
+├── param*                 parameters with defaults
 ├── style*                 named styles
 ├── macro*                 reusable fragments
 ├── font-family*           fonts from the class path, with fallbacks
@@ -300,6 +301,27 @@ document
 | `leading-page-count`, `trailing-page-count` | number of pages that are prepended or appended to the PDF later; the total page placeholders take them into account |
 | `total-page-count` | a fixed value for the total page count; cannot be combined with the two attributes above |
 | text properties | defaults for the whole document (section 7) |
+
+### `<param>`
+
+A parameter of the script: a value with this name in the data is used, otherwise the default. If
+both are maps, they are merged: the provided entries replace the default entries, so that e.g. a
+theme or a set of labels can be changed partially. Without `default` the parameter is required,
+unless `required="false"` (then it is null). The defaults are evaluated in document order, before
+the attributes of `<document>`, so `locale="#{language}"` works.
+
+```xml
+<param name="language" default="'en'" />
+<param name="theme" default="{accent: '#245c64', muted: '#667085'}" />
+<param name="labels" default="{issueDate: 'Invoice issue date', due: 'Amount due'}" />
+...
+<style id="accent" color="#{theme.accent}" />
+<text style="accent">#{labels.issueDate}</text>
+```
+
+```java
+aInterpreter.createLayout (aScript, Map.of ("invoice", aInvoice, "theme", Map.of ("accent", "#003366")));
+```
 
 ### `<font-family>`
 
@@ -442,8 +464,14 @@ Available on elements derived from `AbstractPLElement` (`text`, `richtext`, `box
 Block elements (`box`, `cell`) additionally have `h-align` (`left|center|right`), `v-align`
 (`top|middle|bottom`), `full-width` and `clip`.
 
-All renderable elements accept `id`, `anchor` (target name for internal links) and `alt-text`
-(tagged PDF).
+All renderable elements accept `id`, `anchor` (target name for internal links), `alt-text` and
+`role` (tagged PDF). `role` is the structure type of the element, e.g. `H1`, `H2`, `P`, `Div`,
+`BlockQuote`, `Table`, `Figure` (the names of `EPLStructureRole`, case insensitive).
+
+`keep-together` (on `text`, `richtext`, `box`, `vbox`, `hbox` and table `row`) keeps an element on
+one page as long as it is not higher than the value: a percentage of the content height of the
+page set (e.g. `90%`) or a length. A higher element is split, so that a long block does not leave
+most of a page empty. It cannot be combined with `splittable`.
 
 ## 8. Content elements
 

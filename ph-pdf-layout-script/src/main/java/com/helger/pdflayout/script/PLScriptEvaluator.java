@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
@@ -84,6 +85,8 @@ import com.helger.pdflayout.render.PLOutlineBuilder;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
+import com.helger.pdflayout.richtext.run.PLRichTextRun;
+import com.helger.pdflayout.richtext.run.PLRichTextRunBuilder;
 import com.helger.pdflayout.script.expr.PLRawMarkup;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -97,6 +100,7 @@ import com.helger.pdflayout.spec.HeightSpec;
 import com.helger.pdflayout.spec.MarginSpec;
 import com.helger.pdflayout.spec.PaddingSpec;
 import com.helger.pdflayout.spec.WidthSpec;
+import com.helger.pdflayout.tagging.EPLStructureRole;
 import com.helger.pdflayout.watermark.EPLWatermarkPosition;
 import com.helger.pdflayout.watermark.PLTextWatermark;
 import com.helger.xml.microdom.IMicroAttribute;
@@ -156,6 +160,8 @@ final class PLScriptEvaluator
   private final PLScriptInterpreter m_aInterpreter;
   private PLScriptScope m_aGlobalScope;
   private int m_nMacroDepth;
+  /** The content height of the page set that is evaluated, for keep-together */
+  private float m_fPageContentHeight;
   /** The font families declared in the script */
   private final ICommonsMap <String, PLFontFamily> m_aScriptFontFamilies = new CommonsHashMap <> ();
 
@@ -271,6 +277,20 @@ final class PLScriptEvaluator
     }
   }
 
+  /**
+   * Get the structure role of tagged PDF by its name, e.g. <code>H1</code> or
+   * <code>BlockQuote</code> (case insensitive).
+   */
+  @NonNull
+  private static EPLStructureRole _getStructureRole (@NonNull final String sRole)
+  {
+    final String sTrimmed = sRole.trim ();
+    for (final EPLStructureRole e : EPLStructureRole.values ())
+      if (e.getID ().equalsIgnoreCase (sTrimmed))
+        return e;
+    throw new PLScriptException ("Attribute 'role': unknown structure role '" + sRole + "'");
+  }
+
   private static <T extends AbstractPLRenderableObject <T>> void _applyRenderableAttrs (@NonNull final T aObj,
                                                                                          @NonNull final PLScriptAttributes aAttrs)
   {
@@ -283,6 +303,9 @@ final class PLScriptEvaluator
     final String sAltText = aAttrs.getString ("alt-text");
     if (sAltText != null)
       aObj.setAlternateText (sAltText);
+    final String sRole = aAttrs.getString ("role");
+    if (sRole != null)
+      aObj.setStructureRole (_getStructureRole (sRole));
   }
 
   private static float @Nullable [] _getRect (@NonNull final PLScriptAttributes aAttrs,
@@ -531,10 +554,59 @@ final class PLScriptEvaluator
   }
 
   @NonNull
+  private static PLText _createPlainText (@NonNull final String sText,
+                                          @NonNull final PLScriptTextProps aProps,
+                                          @Nullable final Float aKeepTogether)
+  {
+    final PLText ret = aKeepTogether != null ? new PLScriptKeepTogether.Text (sText,
+                                                                               aProps.getFontSpec (),
+                                                                               aKeepTogether.floatValue ())
+                                             : new PLText (sText, aProps.getFontSpec ());
+    return ret.setLineSpacing (aProps.getLineSpacing ()).setHorzAlign (aProps.getTextAlign ());
+  }
+
+  @NonNull
   private static PLText _createPlainText (@NonNull final String sText, @NonNull final PLScriptTextProps aProps)
   {
-    return new PLText (sText, aProps.getFontSpec ()).setLineSpacing (aProps.getLineSpacing ())
-                                                    .setHorzAlign (aProps.getTextAlign ());
+    return _createPlainText (sText, aProps, null);
+  }
+
+  /**
+   * Get the maximum height up to which an element is kept together: the attribute
+   * <code>keep-together</code> is a percentage of the content height of the page set or a length.
+   *
+   * @return <code>null</code> if the attribute is not present.
+   */
+  @Nullable
+  private Float _getKeepTogether (@NonNull final PLScriptAttributes aAttrs)
+  {
+    final String sValue = aAttrs.getString ("keep-together");
+    if (sValue == null)
+      return null;
+    if (aAttrs.getString ("splittable") != null)
+      throw new PLScriptException ("The attributes 'keep-together' and 'splittable' cannot be combined");
+    final String sTrimmed = sValue.trim ();
+    try
+    {
+      if (sTrimmed.endsWith ("%"))
+      {
+        final float fPercent = Float.parseFloat (sTrimmed.substring (0, sTrimmed.length () - 1).trim ());
+        if (fPercent <= 0)
+          throw new PLScriptException ("Attribute 'keep-together': the percentage must be > 0");
+        return Float.valueOf (m_fPageContentHeight * fPercent / 100f);
+      }
+      return Float.valueOf (PLScriptValueParser.parseLength (sTrimmed));
+    }
+    catch (final NumberFormatException ex)
+    {
+      throw new PLScriptException ("Attribute 'keep-together': invalid value '" + sValue + "'");
+    }
+    catch (final PLScriptException ex)
+    {
+      if (ex.getDetailMessage ().startsWith ("Attribute 'keep-together'"))
+        throw ex;
+      throw new PLScriptException ("Attribute 'keep-together': " + ex.getDetailMessage (), ex);
+    }
   }
 
   @NonNull
@@ -548,7 +620,7 @@ final class PLScriptEvaluator
                               @NonNull final PLScriptScope aScope,
                               @NonNull final PLScriptTextProps aProps,
                               @NonNull final IContentSink aSink,
-                              final boolean bMacroBody)
+                              final boolean bParamsAllowed)
   {
     for (final IMicroNode aNode : PLScriptXML.getAllChildren (aParent))
     {
@@ -582,8 +654,8 @@ final class PLScriptEvaluator
               _evalSlot (aElement, aScope, aProps, aSink);
               break;
             case PLScript.ELEMENT_PARAM:
-              if (!bMacroBody)
-                throw new PLScriptException ("<param> is only allowed directly inside <macro>");
+              if (!bParamsAllowed)
+                throw new PLScriptException ("<param> is only allowed directly inside <macro> or <document>");
               break;
             default:
               aSink.accept (aElement, aScope, aProps);
@@ -841,7 +913,7 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final PLText ret = _createPlainText (_getTextContent (aElement, aScope, false), aProps);
+    final PLText ret = _createPlainText (_getTextContent (aElement, aScope, false), aProps, _getKeepTogether (aAttrs));
     final Integer aMaxRows = aAttrs.getInt ("max-rows");
     if (aMaxRows != null)
       ret.setMaxRows (aMaxRows.intValue ());
@@ -866,12 +938,15 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final PLRichText ret = PLRichText.createFromMarkup (_getTextContent (aElement, aScope, true),
-                                                        aProps.getRichTextFontFamily (),
-                                                        aProps.getFontSize (),
-                                                        aProps.getColor ())
-                                     .setLineSpacing (aProps.getLineSpacing ())
-                                     .setHorzAlign (aProps.getTextAlign ());
+    final ICommonsList <PLRichTextRun> aRuns = new PLRichTextRunBuilder (aProps.getRichTextFontFamily (),
+                                                                         aProps.getFontSize (),
+                                                                         aProps.getColor ()).buildFromMarkup (_getTextContent (aElement,
+                                                                                                                              aScope,
+                                                                                                                              true));
+    final Float aKeepTogether = _getKeepTogether (aAttrs);
+    final PLRichText ret = (aKeepTogether != null ? new PLScriptKeepTogether.RichText (aRuns, aKeepTogether.floatValue ())
+                                                  : new PLRichText (aRuns)).setLineSpacing (aProps.getLineSpacing ())
+                                                                           .setHorzAlign (aProps.getTextAlign ());
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
@@ -1024,7 +1099,10 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final PLBox ret = new PLBox (_evalItem (aElement, aScope, aProps));
+    final IPLRenderableObject <?> aContent = _evalItem (aElement, aScope, aProps);
+    final Float aKeepTogether = _getKeepTogether (aAttrs);
+    final PLBox ret = aKeepTogether != null ? new PLScriptKeepTogether.Box (aContent, aKeepTogether.floatValue ())
+                                            : new PLBox (aContent);
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
@@ -1043,7 +1121,8 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final PLVBox ret = new PLVBox ();
+    final Float aKeepTogether = _getKeepTogether (aAttrs);
+    final PLVBox ret = aKeepTogether != null ? new PLScriptKeepTogether.VBox (aKeepTogether.floatValue ()) : new PLVBox ();
     _evalContent (aElement, aScope, aProps, (e, s, p) -> {
       if ("row".equals (PLScriptXML.getLocalName (e)))
       {
@@ -1085,7 +1164,8 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final PLHBox ret = new PLHBox ();
+    final Float aKeepTogether = _getKeepTogether (aAttrs);
+    final PLHBox ret = aKeepTogether != null ? new PLScriptKeepTogether.HBox (aKeepTogether.floatValue ()) : new PLHBox ();
     _evalContent (aElement, aScope, aProps, (e, s, p) -> {
       if ("col".equals (PLScriptXML.getLocalName (e)))
       {
@@ -1135,6 +1215,7 @@ final class PLScriptEvaluator
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
     final HeightSpec aHeight = aAttrs.getHeightSpec ("height");
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    final Float aKeepTogether = _getKeepTogether (aAttrs);
     final ICommonsOrderedMap <String, Object> aCellDefaults = aAttrs.getEvaluatedValues (CELL_DEFAULT_ATTRS);
     aAttrs.checkAllOwnAttributesUsed ();
 
@@ -1146,7 +1227,10 @@ final class PLScriptEvaluator
                                      ">");
       aCells.add (_createTableCell (e, s, p, aCellDefaults));
     });
-    final PLTableRow aRow = aHeight != null ? aTable.addAndReturnRow (aCells, aHeight) : aTable.addAndReturnRow (aCells);
+    final Supplier <PLTableRow> aRowFactory = aKeepTogether != null ? () -> new PLScriptKeepTogether.TableRow (aKeepTogether.floatValue ())
+                                                                    : PLTableRow::new;
+    final PLTableRow aRow = aHeight != null ? aTable.addAndReturnRow (aCells, aHeight, aRowFactory)
+                                            : aTable.addAndReturnRow (aCells, aRowFactory);
     if (aSplittable != null)
       aRow.setVertSplittable (aSplittable.booleanValue ());
   }
@@ -1635,6 +1719,10 @@ final class PLScriptEvaluator
     if (aFillColor != null)
       ret.setFillColor (aFillColor);
     aAttrs.checkAllOwnAttributesUsed ();
+    m_fPageContentHeight = ret.getPageHeight () -
+                           ret.getMargin ().getYSum () -
+                           ret.getPadding ().getYSum () -
+                           ret.getBorder ().getYSumWidth ();
 
     // The custom placeholders of this page set, in the order of definition
     final ICommonsOrderedMap <String, String> aPlaceholders = new CommonsLinkedHashMap <> ();
@@ -1784,6 +1872,54 @@ final class PLScriptEvaluator
   }
 
   /**
+   * Define the parameters of the document: a value of the data is used, merged with the default if
+   * both are maps; otherwise the default.
+   */
+  private void _defineParams (@Nullable final Map <String, ?> aData)
+  {
+    for (final PLScript.MacroParam aParam : m_aScript.getAllParams ().values ())
+    {
+      final String sName = aParam.getName ();
+      final String sDefault = aParam.getDefault ();
+      try
+      {
+        Object aValue;
+        if (aData != null && aData.containsKey (sName))
+        {
+          aValue = aData.get (sName);
+          if (sDefault != null && aValue instanceof final Map <?, ?> aMap)
+          {
+            final Object aDefault = m_aScript.getExpression (sDefault).evaluate (m_aGlobalScope);
+            if (aDefault instanceof final Map <?, ?> aDefaultMap)
+            {
+              // The provided entries replace the default entries
+              final ICommonsOrderedMap <Object, Object> aMerged = new CommonsLinkedHashMap <> (aDefaultMap);
+              aMerged.putAll (aMap);
+              aValue = aMerged;
+            }
+          }
+        }
+        else
+          if (sDefault != null)
+            aValue = m_aScript.getExpression (sDefault).evaluate (m_aGlobalScope);
+          else
+            if (aParam.isRequired ())
+              throw new PLScriptException ("The script requires the parameter '" + sName + "'");
+            else
+              aValue = null;
+        m_aGlobalScope.define (sName, aValue);
+      }
+      catch (final PLScriptException ex)
+      {
+        throw ex.hasElementPath () ? ex
+                                   : PLScriptException.createForElement ("Parameter '" + sName + "': " + ex.getDetailMessage (),
+                                                                         "/document/param[@name='" + sName + "']",
+                                                                         ex);
+      }
+    }
+  }
+
+  /**
    * Evaluate the script.
    *
    * @param aData
@@ -1798,6 +1934,7 @@ final class PLScriptEvaluator
                                                m_aInterpreter.getClock ());
     if (aData != null)
       aData.forEach (m_aGlobalScope::define);
+    _defineParams (aData);
     _resolveFontFamilies ();
 
     final IMicroElement aRoot = m_aScript.getRootElement ();
@@ -1884,7 +2021,7 @@ final class PLScriptEvaluator
                                        sName +
                                        ">");
       }
-    }, false);
+    }, true);
 
     if (ret.getAllPageSets ().isEmpty ())
       throw PLScriptException.createForElement ("The document contains no <pageset>", PLScriptXML.getPath (aRoot), null);

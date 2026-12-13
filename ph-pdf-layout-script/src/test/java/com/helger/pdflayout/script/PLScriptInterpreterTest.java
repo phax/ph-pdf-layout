@@ -46,6 +46,7 @@ import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.base.IPLRenderableObject;
+import com.helger.pdflayout.element.box.PLBox;
 import com.helger.pdflayout.element.list.PLBulletPointList;
 import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.text.PLText;
@@ -55,6 +56,7 @@ import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
 import com.helger.pdflayout.spec.PreloadFont;
+import com.helger.pdflayout.tagging.EPLStructureRole;
 
 /**
  * End-to-end tests for {@link PLScriptInterpreter}: scripts are evaluated, rendered and the text of
@@ -344,6 +346,93 @@ public final class PLScriptInterpreterTest
     assertEquals ("*", aMarker2.getAllRuns ().get (0).getText ());
     assertFalse (aTable.getRowAtIndex (0).isVertSplittable ());
     assertTrue (aTable.getRowAtIndex (1).isVertSplittable ());
+  }
+
+  @Test
+  public void testRole ()
+  {
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<text role='h1'>Title</text><box role='BlockQuote'>x</box>")),
+                                                                        null);
+    final ICommonsList <? extends IPLRenderableObject <?>> aElements = aPDF.getAllPageSets ()
+                                                                         .getFirstOrNull ()
+                                                                         .getAllElements ();
+    assertEquals (EPLStructureRole.H1, ((PLText) aElements.get (0)).getStructureRole ());
+    assertEquals (EPLStructureRole.BLOCK_QUOTE, ((PLBox) aElements.get (1)).getStructureRole ());
+    _assertError (_doc ("<text role='Heading'>x</text>"), null, "unknown structure role 'Heading'", null);
+  }
+
+  @NonNull
+  private static String _getTextOfPage (@NonNull final PageLayoutPDF aPDF, final int nPage) throws Exception
+  {
+    TARGET_DIR.mkdirs ();
+    final File aFile = new File (TARGET_DIR, "script-keep-together.pdf");
+    aPDF.renderTo (aFile);
+    try (final PDDocument aDoc = Loader.loadPDF (aFile))
+    {
+      final PDFTextStripper aStripper = new PDFTextStripper ();
+      aStripper.setStartPage (nPage);
+      aStripper.setEndPage (nPage);
+      return aStripper.getText (aDoc);
+    }
+  }
+
+  @Test
+  public void testKeepTogether () throws Exception
+  {
+    // A text of about 70% of the page height after a text of 40%
+    final String sXML = "<document " +
+                        NS +
+                        "><pageset size='A5' margin='20'>" +
+                        "<text>#{lines (40, 'Filler')}</text>" +
+                        "<text keep-together='#{ratio}'>#{lines (70, 'Kept')}</text>" +
+                        "</pageset></document>";
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().registerFunction ("lines", (c, a) -> {
+      // So many lines that they fill the percentage of the page
+      final int nLines = PLScriptValues.getAsBigDecimal (a.get (0)).intValue () * 48 / 100;
+      final StringBuilder aSB = new StringBuilder ();
+      for (int i = 0; i < nLines; ++i)
+        aSB.append (PLScriptValues.getAsString (a.get (1))).append (' ').append (i).append ('\n');
+      return aSB.toString ().trim ();
+    });
+    // Kept together: the second text starts on page 2
+    String sPage1 = _getTextOfPage (aInterpreter.createLayout (PLScript.parse (sXML), Map.of ("ratio", "90%")), 1);
+    assertFalse (sPage1, sPage1.contains ("Kept 0"));
+    // Higher than 50% of the page: it is split, and starts on page 1
+    sPage1 = _getTextOfPage (aInterpreter.createLayout (PLScript.parse (sXML), Map.of ("ratio", "50%")), 1);
+    assertTrue (sPage1, sPage1.contains ("Kept 0"));
+
+    _assertError (_doc ("<box keep-together='90%' splittable='true'>x</box>"), null, "cannot be combined", null);
+    _assertError (_doc ("<vbox keep-together='abc'><text>x</text></vbox>"), null, "Attribute 'keep-together'", null);
+    _assertError (_doc ("<hbox keep-together='0%'><text>x</text></hbox>"), null, "must be > 0", null);
+  }
+
+  @Test
+  public void testDocumentParams () throws Exception
+  {
+    final String sXML = "<document " +
+                        NS +
+                        "><param name='title' default=\"'Default title'\" />" +
+                        "<param name='theme' default=\"{fg: 'red', bg: 'white'}\" />" +
+                        "<param name='required' required='false' />" +
+                        "<pageset><text>#{title} #{theme.fg} #{theme.bg} #{required eq null}</text></pageset></document>";
+    final PLScript aScript = PLScript.parse (sXML);
+    _assertContains (_renderAndGetText (aScript, null, "script-params.pdf", new PLScriptInterpreter ()),
+                     "Default title red white true");
+    // The provided map is merged with the default
+    _assertContains (_renderAndGetText (aScript,
+                                        Map.of ("title", "Other", "theme", Map.of ("fg", "blue"), "required", "x"),
+                                        "script-params.pdf",
+                                        new PLScriptInterpreter ()),
+                     "Other blue white false");
+
+    _assertError ("<document " + NS + "><param name='p' /><pageset><text>#{p}</text></pageset></document>",
+                  null,
+                  "The script requires the parameter 'p'",
+                  null);
+    _assertError ("<document " + NS + "><param name='p' default='1 +' /><pageset /></document>",
+                  null,
+                  "Parameter 'p'",
+                  null);
   }
 
   @Test

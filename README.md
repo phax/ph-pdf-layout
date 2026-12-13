@@ -301,6 +301,7 @@ v8.4.6 - work in progress
 * Added the public constants `PLConfig.BUILD_VERSION` and `PLConfig.BUILD_TIMESTAMP`. The constant `PLConfig.PROJECT_VERSION` is deprecated for removal
 * `PLConfig` now reads the version via `BuildVersionInfo` from ph-commons
 * `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
+* Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
 * New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27

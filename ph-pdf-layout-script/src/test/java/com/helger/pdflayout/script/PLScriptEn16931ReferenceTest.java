@@ -17,14 +17,19 @@
 package com.helger.pdflayout.script;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.Test;
@@ -38,6 +43,7 @@ import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
+import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -527,6 +533,30 @@ public final class PLScriptEn16931ReferenceTest
   {
     PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT, Map.of ("invoice", _createFullInvoice ())),
                                            "en16931/full-invoice-en.pdf");
+  }
+
+  @Test
+  public void testParameters () throws Exception
+  {
+    // Change a label and the language, and keep all other defaults
+    final PageLayoutPDF aPDF = _createInterpreter ().createLayout (SCRIPT,
+                                                                   Map.of ("invoice",
+                                                                           _createMinimalInvoice (),
+                                                                           "language",
+                                                                           "de",
+                                                                           "formats",
+                                                                           Map.of ("date", "d. MMMM yyyy"),
+                                                                           "labels",
+                                                                           Map.of ("BT-2", "Rechnungsdatum")));
+    final File aFile = new File ("target/test-pdfs/en16931-parameters.pdf");
+    aFile.getParentFile ().mkdirs ();
+    aPDF.renderTo (aFile);
+    try (final PDDocument aDoc = Loader.loadPDF (aFile))
+    {
+      final String sText = new PDFTextStripper ().getText (aDoc);
+      assertTrue (sText, sText.contains ("Rechnungsdatum 15. Jänner 2026") || sText.contains ("Rechnungsdatum 15. Januar 2026"));
+      assertTrue (sText, sText.contains ("Invoice currency code"));
+    }
   }
 
   @Test
