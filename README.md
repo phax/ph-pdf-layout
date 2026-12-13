@@ -165,15 +165,17 @@ Markup syntax (Markdown / CommonMark style for bold, italic and line breaks; the
 | `{bg:#rrggbb}…{bg}` | fills a background rectangle behind the wrapped run (default `tight` extent — per-segment box that follows sub/superscript shifts) |
 | `{bg:tight:#rrggbb}…{bg}` | background with explicit `tight` extent — same as the default |
 | `{bg:line:#rrggbb}…{bg}` | background with `line` extent — uses the line's full slot so the highlight stays a single uniform rectangle across mixed sizes / sub-superscript, and is contiguous across wrapped lines |
-| `{link[uri]}…{link}` | wraps the inner text in an external hyperlink (default underline-decorated); `uri` must not contain `{` or `}` |
+| `{link[uri]}…{link}` | wraps the inner text in an external hyperlink (default underline-decorated); `uri` must not contain `{` or `}`, and its scheme must be allowed by `AbstractPLExternalLink.getAllowedURISchemes()` (default http, https, mailto, tel, ftp, ftps) |
 | `{link:none[uri]}…{link}` | hyperlink with no visual decoration |
 | `{link[#name]}…{link}` | internal link jumping to a named anchor declared elsewhere |
+| `{placeholder:name}` | a placeholder like `{placeholder:total-page-count}`, replaced with its value on each page (since v8.5.0) |
 | `{anchor:name}…{anchor}` | declares a named destination targetable by `#name` link URIs |
 | `\*`, `\**`, `\_`, `\__`, `\{`, `\}`, `\\` | backslash-escape any marker; `\{` and `\}` always give the literal brace |
 | bare `\n` / `\r\n` | CommonMark **soft break** — rendered as a single space; word-wrap decides line breaks |
 | `  \n` (two-or-more trailing spaces) | CommonMark **hard line break** |
 | `\<newline>` (backslash immediately before the line ending) | CommonMark **hard line break** |
 | `-+ item`, `-#  item`, `-- item`, `-!` (line-start) | bullet item, numbered item, plain indent, end-indent block |
+| `\-+ text` (line-start) | an escaped prefix: the line is plain text `-+ text` (`PLRichTextBlocks.escapeLineMarkers`) |
 
 ## How to use it
 
@@ -240,6 +242,32 @@ aPS.addElement (new PLRichText (aRuns));
 
 The rendered example PDFs are in [example-files/richtext](https://github.com/phax/ph-pdf-layout/tree/master/example-files/richtext); the source-side test code that produced them is at [ph-pdf-layout-richtext/src/test](https://github.com/phax/ph-pdf-layout/tree/master/ph-pdf-layout-richtext/src/test/java/com/helger/pdflayout/richtext).
 
+# Scripting language — module `ph-pdf-layout-script`
+
+The optional sibling module **`ph-pdf-layout-script`** (prototype) describes documents in XML. A script is a template that is evaluated with structured input data into a `PageLayoutPDF`:
+
+```xml
+<document xmlns="urn:com:helger:pdflayout:script:1.0" version="1.0" font-size="10">
+  <pageset size="A4" margin="20mm">
+    <text font-size="18" font-weight="bold">Invoice #{invoice.number}</text>
+    <table widths="* 25%" header-rows="1" grid="full">
+      <row><cell>Item</cell><cell text-align="right">Amount</cell></row>
+      <for-each var="line" in="invoice.lines">
+        <row><cell>#{line.name}</cell><cell text-align="right">#{formatNumber(line.amount, '#,##0.00')}</cell></row>
+      </for-each>
+    </table>
+  </pageset>
+</document>
+```
+
+```java
+final PLScript aScript = PLScript.read (new ClassPathResource ("invoice.xml"));
+final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (aScript, Map.of ("invoice", aInvoiceData));
+aPDF.renderTo (new File ("invoice.pdf"));
+```
+
+The language specification is in [docs/script-language.md](docs/script-language.md).
+
 # Similar libraries
 
 Similar libraries for PDF rendering, but totally unrelated to this project:
@@ -263,9 +291,38 @@ Add the following to your pom.xml to use this artifact, replacing `x.y.z` with t
 
 Between v4.0.0 and v5.2.2 the `artifactId` was called `ph-pdf-layout4`
 
+# Migration to v8.5.0
+
+Placeholders like the page number are no longer written as `${...}` into a text. `${...}` in a text is now always plain text, so a page footer that used `setReplacePlaceholder (true)` shows e.g. `${total-page-count}` instead of the page count until it is migrated. `setReplacePlaceholder` still compiles (it is deprecated), but does nothing.
+
+**`PLText`**: add the placeholders as parts of the text:
+
+```java
+// Before
+new PLText ("Page " + EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () + " of " + EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (), aFont)
+  .setReplacePlaceholder (true);
+// Since v8.5.0
+new PLText ("Page ", aFont).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                           .addText (" of ")
+                           .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT);
+```
+
+**`PLRichText`**: use the markup token `{placeholder:name}` (or `PLRichTextRun.createPlaceholder`):
+
+```java
+// Before
+PLRichText.createFromMarkup ("Page $\\{total-page-number\\}", aFamily, 10, PLColor.BLACK).setReplacePlaceholder (true);
+// Since v8.5.0
+PLRichText.createFromMarkup ("Page {placeholder:total-page-number}", aFamily, 10, PLColor.BLACK);
+```
+
+**Custom placeholders**: the value is still added under `${name}`, e.g. with `PagePreRenderContext.addPlaceholder ("${pages-1}", ...)`. The text refers to it by the name only: `addPlaceholder ("pages-1")` or `{placeholder:pages-1}`.
+
+Why: placeholders in the text had to be searched in every text, so a value from outside (e.g. an invoice) that contained `${total-page-count}` was replaced as well, and texts that were split over pages lost their placeholders. As parts of the text, placeholders are always exactly where they were added.
+
 # News and Noteworthy
 
-v8.4.6 - work in progress
+v8.5.0 - work in progress
 * Requires at least ph-commons 12.9.2
 * If a `PLTable` without header rows is split over pages, the first row on the next page gets the top border of the first table row, if it has no top border itself.
   So far the continued table had no top border when a grid like `EPLTableGridType.FULL` was applied. See [#30](https://github.com/phax/ph-pdf-layout/issues/30)
@@ -275,6 +332,16 @@ v8.4.6 - work in progress
 * Added the public constants `PLConfig.BUILD_VERSION` and `PLConfig.BUILD_TIMESTAMP`. The constant `PLConfig.PROJECT_VERSION` is deprecated for removal
 * `PLConfig` now reads the version via `BuildVersionInfo` from ph-commons
 * `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
+* Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
+* Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
+* `ph-pdf-layout-richtext`: a backslash before a line prefix of `PLRichTextBlocks` (e.g. `\-+`) makes the line plain text; added `PLRichTextBlocks.escapeLineMarkers` for untrusted text
+* **Placeholders are now parts of a text** instead of `${...}` inside the text. This is a breaking change, see [Migration to v8.5.0](#migration-to-v850).
+  `PLText` got `addText`, `addPlaceholder (EPLPlaceholder)` and `addPlaceholder (String)` (custom placeholders); `ph-pdf-layout-richtext` got `PLRichTextRun.createPlaceholder` and the markup token `{placeholder:name}`.
+  Placeholders are always replaced, also in texts that are split over pages (so far the following pages showed the width estimate, e.g. `XX`), and text can never become a placeholder.
+  `setReplacePlaceholder` of `PLText` and `PLRichText` is deprecated and does nothing; `${...}` in a text is plain text
+* Added `LoadedFont.getFitToWidth` with special code points that are measured with the width of a replacement text
+* `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
+* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. An XML Schema for editors is included. See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it

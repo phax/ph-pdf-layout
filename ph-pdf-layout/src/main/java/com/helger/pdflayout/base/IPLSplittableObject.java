@@ -89,7 +89,7 @@ public interface IPLSplittableObject <IMPLTYPE extends IPLSplittableObject <IMPL
    *        <code>true</code> to split contained elements even if they are not vertically splittable,
    *        <code>false</code> for the regular splitting.
    * @return Never <code>null</code>. The splitting result type should explain the status.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   default PLSplitResult splitElementVert (@Nonnegative final float fAvailableWidth,
@@ -108,7 +108,7 @@ public interface IPLSplittableObject <IMPLTYPE extends IPLSplittableObject <IMPL
    *        <code>true</code> for the forced mode, in which every splittable object can be split,
    *        independent of {@link IPLObject#isVertSplittable()}.
    * @return <code>true</code> if the object can be split.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   static boolean canSplitVert (@NonNull final IPLObject <?> aObject, final boolean bForce)
   {

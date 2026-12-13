@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLBulletPointListTest and PLImageTest: the variable "test" selects the test case, "imageSrc" is the
+     image of the text-over-image test -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
+  <choose>
+    <when test="test eq 'plbulletpointlist/basic'">
+      <pageset size="A4">
+        <list>
+          <for-each var="i" in="range(0, 10)">
+            <item>Bullet point item #{i}</item>
+          </for-each>
+        </list>
+        <list type="decimal" marker-width="25">
+          <for-each var="i" in="range(0, 10)" status="s">
+            <item marker="[#{s.number}.)">Bullet point item #{i}</item>
+          </for-each>
+        </list>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plbulletpointlist/basic-multiline'">
+      <pageset size="A4">
+        <list type="circle">
+          <for-each var="i" in="range(0, 10)">
+            <item>#{text}</item>
+          </for-each>
+        </list>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plbulletpointlist/big-bullets'">
+      <pageset size="A4">
+        <list font-size="30" marker-width="30">
+          <for-each var="i" in="range(0, 10)">
+            <item><text fill-color="green">Bullet point item #{i}</text></item>
+          </for-each>
+        </list>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plbulletpointlist/different-bullet-sizes'">
+      <pageset size="A4">
+        <for-each var="i" in="range(1, 12)">
+          <let name="f" value="i * 5" />
+          <list font-size="#{f}" marker-width="#{f + 10}">
+            <!-- The Java test prints the float value -->
+            <item>Bullet point item #{f}.0</item>
+          </list>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plimage/basic'">
+      <pageset size="A4" margin="30">
+        <text text-align="center" border="1 red">First line - left image below</text>
+        <image src="classpath:images/test1.jpg" width="50" height="50" encoding="jpeg" />
+        <text text-align="center" border="1 blue">Second line - table with 5 columns below</text>
+        <hbox>
+          <col width="10%">Col1</col>
+          <col width="50"><image src="classpath:images/test1.jpg" width="50" height="50" fill-color="blue" /></col>
+          <col width="*" text-align="center">Col2</col>
+          <col width="50">
+            <image src="classpath:images/test1.jpg" width="50" height="50" encoding="original" fill-color="red" border="1 pink" />
+          </col>
+          <col width="10%">Col3</col>
+        </hbox>
+        <text text-align="center" border="1 green">Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plimage/text-over-image'">
+      <pageset size="A4" margin="30">
+        <hbox>
+          <col width="50"><image src="#{imageSrc}" width="50" height="50" encoding="jpeg" /></col>
+          <col width="50"><text color="red" margin-left="-50" margin-top="10">Text over image</text></col>
+        </hbox>
+      </pageset>
+    </when>
+  </choose>
+</document>

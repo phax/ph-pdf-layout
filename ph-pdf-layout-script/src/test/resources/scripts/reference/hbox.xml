@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLHBoxTest: the variable "test" selects the test case, the long texts come from the data -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+  <style id="red" border="1 red" />
+
+  <!-- Three columns with the provided widths, each a text ("inline") or a box with a text ("block") -->
+  <macro name="three-columns">
+    <param name="widths" />
+    <param name="block" />
+    <hbox>
+      <for-each var="w" in="widths">
+        <col width="#{w}">
+          <choose>
+            <when test="block"><box style="red">This is a test String</box></when>
+            <otherwise><text style="red">This is a test String</text></otherwise>
+          </choose>
+        </col>
+      </for-each>
+    </hbox>
+  </macro>
+
+  <!-- One hbox of testAutoWidthAdvanced; "stars" is "none", "last", "first" or "both" -->
+  <macro name="auto-hbox">
+    <param name="i" />
+    <param name="j" />
+    <param name="k" />
+    <param name="stars" />
+    <hbox>
+      <if test="stars eq 'first' or stars eq 'both'">
+        <col width="*"><box border="1 blue">Ich bin ein Stern</box></col>
+      </if>
+      <col width="auto"><box style="red">#{i eq 0 ? s1 : s2}</box></col>
+      <col width="auto"><box style="red">#{j eq 0 ? s1 : s2}</box></col>
+      <col width="auto"><box style="red">#{k eq 0 ? s1 : s2}</box></col>
+      <if test="stars eq 'last'">
+        <col width="*"><box border="1 blue">Ich bin ein Stern</box></col>
+      </if>
+      <if test="stars eq 'both'">
+        <col width="*"><box border="1 green">Ich bin auch ein Stern</box></col>
+      </if>
+    </hbox>
+  </macro>
+
+  <!-- The page break tests; "empty" is the index of the column with an empty text or -1 -->
+  <macro name="splittable">
+    <param name="s" />
+    <param name="empty" />
+    <text style="red">Line before</text>
+    <hbox splittable="true">
+      <for-each var="i" in="range(0, 3)">
+        <text margin="10" padding="5" border="1 gray" fill-color="pink" splittable="true">#{i eq empty ? '' : s}</text>
+      </for-each>
+    </hbox>
+    <text style="red">Line after</text>
+  </macro>
+
+  <choose>
+    <when test="test eq 'star-inline'">
+      <pageset><call macro="three-columns" widths="#{['*', '*', '*']}" block="#{false}" /></pageset>
+    </when>
+    <when test="test eq 'star-block'">
+      <pageset><call macro="three-columns" widths="#{['*', '*', '*']}" block="#{true}" /></pageset>
+    </when>
+    <when test="test eq 'perc-inline'">
+      <pageset><call macro="three-columns" widths="#{['20%', '40%', '40%']}" block="#{false}" /></pageset>
+    </when>
+    <when test="test eq 'perc-block'">
+      <pageset><call macro="three-columns" widths="#{['20%', '40%', '40%']}" block="#{true}" /></pageset>
+    </when>
+    <when test="test eq 'abs-inline'">
+      <pageset><call macro="three-columns" widths="#{['80', '120', '80']}" block="#{false}" /></pageset>
+    </when>
+    <when test="test eq 'abs-block'">
+      <pageset>
+        <hbox>
+          <for-each var="w" in="['80', '120', '80']">
+            <col width="#{w}"><box style="red"><text fill-color="yellow">This is a test String</text></box></col>
+          </for-each>
+        </hbox>
+      </pageset>
+    </when>
+    <when test="test eq 'auto-inline'">
+      <pageset><call macro="three-columns" widths="#{['auto', 'auto', 'auto']}" block="#{false}" /></pageset>
+    </when>
+    <when test="test eq 'auto-block' or test eq 'auto-block-like-star'">
+      <pageset>
+        <hbox>
+          <col width="auto"><box style="red" min-width="200">#{s}</box></col>
+          <col width="auto"><box style="red">#{s}</box></col>
+          <col width="auto"><box style="red" min-width="200">#{s}</box></col>
+        </hbox>
+      </pageset>
+    </when>
+    <when test="test eq 'star-advanced'">
+      <pageset>
+        <for-each var="stars" in="['none', 'last', 'first', 'both']" status="block">
+          <if test="not block.first">
+            <page-break force="true" />
+          </if>
+          <for-each var="i" in="range(0, 2)">
+            <for-each var="j" in="range(0, 2)">
+              <for-each var="k" in="range(0, 2)">
+                <call macro="auto-hbox" i="#{i}" j="#{j}" k="#{k}" stars="#{stars}" />
+              </for-each>
+            </for-each>
+          </for-each>
+        </for-each>
+      </pageset>
+    </when>
+    <when test="test eq 'splittable-text'">
+      <pageset><call macro="splittable" s="#{s}" empty="-1" /></pageset>
+    </when>
+    <when test="test eq 'splittable-partially-filled'">
+      <pageset><call macro="splittable" s="#{s}" empty="1" /></pageset>
+    </when>
+    <when test="test eq 'alignment'">
+      <pageset>
+        <hbox>
+          <col width="auto"><text style="red">Test string<br />to have more<br />lines.</text></col>
+          <col><box h-align="left" v-align="bottom" fill-color="yellow"><text style="red">Bottom/left</text></box></col>
+          <col><box h-align="center" v-align="middle" fill-color="blue"><text style="red">Middle/center</text></box></col>
+          <col><box h-align="right" v-align="top" fill-color="pink"><text style="red">Top/right</text></box></col>
+        </hbox>
+      </pageset>
+    </when>
+  </choose>
+</document>

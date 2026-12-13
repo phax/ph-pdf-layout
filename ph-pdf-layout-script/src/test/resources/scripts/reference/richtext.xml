@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of the reference tests of ph-pdf-layout-richtext: the variable "test" selects the test case. The markup
+     comes from the data and is inserted with raw(), so that it is interpreted. For the "texts" case, "items" is a list
+     of {text, size, lineSpacing}, where size and lineSpacing are optional -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" font-family="times" font-size="11">
+  <choose>
+    <when test="test eq 'texts'">
+      <pageset orientation="#{orientation}" margin="#{default(margin, '40 60 40 60')}">
+        <for-each var="item" in="items">
+          <richtext font-size="#{item.size}" line-spacing="#{item.lineSpacing}">#{raw(item.text)}</richtext>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'aligned'">
+      <pageset margin="40 60 40 60">
+        <box h-align="left"><richtext>This is some left aligned text</richtext></box>
+        <box h-align="center"><richtext>This is some centered text</richtext></box>
+        <box h-align="right"><richtext>This is some right aligned text</richtext></box>
+      </pageset>
+    </when>
+
+    <when test="test eq 'indent'">
+      <pageset margin="40 60 40 60">
+        <!-- The common indentation is removed, the leading space of the sub list item remains -->
+        <richtext-blocks>
+          For your convenience, you can do all that much easier with markup, e.g. **simple indentation**
+          --At vero eos et accusam
+          -!And end the indentation. Now a list:
+          -+This is a list item
+          -+Another list item
+           -+A sub list item
+          -+And yet another one
+          -!Even enumeration is supported:
+          -#This is a list item
+          -#Another list item
+          -#And yet another one
+          -!And that's the end of it.
+        </richtext-blocks>
+      </pageset>
+    </when>
+
+    <when test="test eq 'fill-border'">
+      <pageset size="A5" margin="30">
+        <richtext fill-color="#fff2b3">Fill only with **bold** text</richtext>
+        <richtext border="1 red" padding="4" margin-top="6">Border and padding, *italic* text</richtext>
+        <richtext text-align="center" fill-color="#e0e8ff" border="0.5 blue dash 3 2" padding="3 8" margin="6 20">Fill, dashed border, padding and margin,<br />over two lines and centred</richtext>
+        <richtext fill-color="#e8f5e8" border="1 green" padding="5" margin-top="6">#{repeat(lorem, 12)}</richtext>
+      </pageset>
+    </when>
+  </choose>
+</document>

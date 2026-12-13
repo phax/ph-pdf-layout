@@ -61,6 +61,29 @@ public final class PLRichTextBlocksTest
   }
 
   @Test
+  public void testEscapedLineMarkers ()
+  {
+    assertEquals ("text - no marker", PLRichTextBlocks.escapeLineMarkers ("text - no marker"));
+    assertEquals ("\\-+a\n  \\-!b\nc -+ d", PLRichTextBlocks.escapeLineMarkers ("-+a\n  -!b\nc -+ d"));
+
+    // Escaped markers are plain text without the backslash
+    final ICommonsList <IPLElement <?>> aBlocks = PLRichTextBlocks.parseMarkup (PLRichTextBlocks.escapeLineMarkers ("-!keep this"),
+                                                                                FONT_FAMILY,
+                                                                                11f,
+                                                                                PLColor.BLACK);
+    assertEquals (1, aBlocks.size ());
+    assertEquals ("-!keep this", _firstRunText (aBlocks.get (0)));
+
+    final ICommonsList <IPLElement <?>> aBlocks2 = PLRichTextBlocks.parseMarkup ("\\-+ not a bullet\n-+bullet",
+                                                                                 FONT_FAMILY,
+                                                                                 11f,
+                                                                                 PLColor.BLACK);
+    assertEquals (2, aBlocks2.size ());
+    assertEquals ("-+ not a bullet", _firstRunText (aBlocks2.get (0)));
+    assertEquals ("• bullet", _firstRunText (aBlocks2.get (1)));
+  }
+
+  @Test
   public void testBulletListYieldsMultipleBlocks ()
   {
     // intro paragraph + 2 bullets + after paragraph = 4 blocks

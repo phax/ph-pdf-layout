@@ -47,6 +47,8 @@ import com.helger.pdflayout.richtext.run.PLFontFamily;
  * <li>{@code -!} — reset / end indentation block; produces no element</li>
  * <li>Leading spaces before the marker increase the indent level by one each. Maximum supported
  * depth is 3 levels.</li>
+ * <li>A backslash before a marker, e.g. {@code \-+}, makes the line plain text: the backslash is
+ * removed and the marker is shown as text. See {@link #escapeLineMarkers(String)}.</li>
  * </ul>
  * <p>
  * Each block's inline content is itself markup and is rendered via
@@ -96,6 +98,10 @@ public final class PLRichTextBlocks
   public static final char DEFAULT_BULLET = '•';
 
   private static final Pattern INDENT_PATTERN = Pattern.compile ("^( *)(--|-\\+|-#|-!)(\\{([^}]*)\\})?");
+  /** A line marker at the start of a line, after optional spaces */
+  private static final Pattern MARKER_PATTERN = Pattern.compile ("^( *)(--|-\\+|-#|-!)");
+  /** An escaped line marker at the start of a line, after optional spaces */
+  private static final Pattern ESCAPED_MARKER_PATTERN = Pattern.compile ("^( *)\\\\(--|-\\+|-#|-!)");
 
   private PLRichTextBlocks ()
   {}
@@ -151,6 +157,40 @@ public final class PLRichTextBlocks
   }
 
   /**
+   * Escape the line markers ({@code --}, {@code -+}, {@code -#}, {@code -!}) at the start of all
+   * lines of a text, so that {@link #parseMarkup(String, PLFontFamily, float, PLColor)} shows them
+   * as text. Use it for untrusted text that is inserted at the start of a line.
+   *
+   * @param sText
+   *        The text to escape. May not be <code>null</code>.
+   * @return The escaped text. Never <code>null</code>.
+   * @since 8.5.0
+   */
+  @NonNull
+  public static String escapeLineMarkers (@NonNull final String sText)
+  {
+    ValueEnforcer.notNull (sText, "Text");
+    if (sText.indexOf ('-') < 0)
+      return sText;
+    final String [] aLines = sText.split ("\n", -1);
+    final StringBuilder aSB = new StringBuilder (sText.length () + 4);
+    for (int i = 0; i < aLines.length; ++i)
+    {
+      if (i > 0)
+        aSB.append ('\n');
+      final Matcher aMatcher = MARKER_PATTERN.matcher (aLines[i]);
+      if (aMatcher.find ())
+      {
+        final int nIndent = aMatcher.group (1).length ();
+        aSB.append (aLines[i], 0, nIndent).append ('\\').append (aLines[i], nIndent, aLines[i].length ());
+      }
+      else
+        aSB.append (aLines[i]);
+    }
+    return aSB.toString ();
+  }
+
+  /**
    * Parse a markup string into a list of block-level elements. The result can be added one-by-one
    * to a {@link com.helger.pdflayout.base.PLPageSet}.
    *
@@ -183,9 +223,14 @@ public final class PLRichTextBlocks
     int nArabicCounter = 0;
     boolean bLastWasNumbered = false;
 
-    for (final String sLine : aLines)
+    for (final String sRawLine : aLines)
     {
-      final IndentMarker aMarker = _parseIndentMarker (sLine);
+      // An escaped marker is plain text without the backslash
+      final Matcher aEscaped = ESCAPED_MARKER_PATTERN.matcher (sRawLine);
+      final boolean bEscaped = aEscaped.find ();
+      final String sLine = bEscaped ? aEscaped.group (1) + sRawLine.substring (aEscaped.group (1).length () + 1)
+                                    : sRawLine;
+      final IndentMarker aMarker = bEscaped ? null : _parseIndentMarker (sLine);
       if (aMarker == null)
       {
         // Plain text - accumulate into paragraph buffer.

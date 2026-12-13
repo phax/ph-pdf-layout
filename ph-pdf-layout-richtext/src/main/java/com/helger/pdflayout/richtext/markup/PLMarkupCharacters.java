@@ -196,6 +196,14 @@ public final class PLMarkupCharacters
   /** Factory for the anchor marker {@code {anchor:name}}. */
   public static final IPLMarkupCharacterFactory ANCHOR = new AnchorFactory ();
 
+  /**
+   * Factory for the placeholder marker {@code {placeholder:name}}, e.g.
+   * {@code {placeholder:total-page-count}}.
+   *
+   * @since 8.5.0
+   */
+  public static final IPLMarkupCharacterFactory PLACEHOLDER = new PlaceholderFactory ();
+
   /** Factory for the background marker {@code {bg:#rrggbb}}…{@code {bg}}. */
   public static final IPLMarkupCharacterFactory BACKGROUND = new BackgroundFactory ();
 
@@ -695,6 +703,41 @@ public final class PLMarkupCharacters
         return new IPLMarkupToken.AnnotationToggle (new PLAnchorAnnotation ("__close__"));
       }
       return new IPLMarkupToken.AnnotationToggle (new PLAnchorAnnotation (sName));
+    }
+
+    @Override
+    @NonNull
+    public String unescape (@NonNull final String sText)
+    {
+      // PLMarkupParser removes the backslash of a curly brace after all factories
+      return sText;
+    }
+  }
+
+  /**
+   * Recognises {@code {placeholder:name}}: a placeholder like the page number, which is replaced
+   * with its value when the page is rendered. The name consists of letters, digits, {@code .},
+   * {@code _} and {@code -}.
+   *
+   * @author Philip Helger
+   */
+  private static final class PlaceholderFactory implements IPLMarkupCharacterFactory
+  {
+    /** Regex: escape guard, then <code>{placeholder:name}</code>; group 2 is the name. */
+    private static final Pattern PATTERN = Pattern.compile ("(?<!\\\\)(\\\\\\\\)*\\{placeholder:([A-Za-z0-9_.-]+)\\}");
+
+    @Override
+    @NonNull
+    public Pattern getPattern ()
+    {
+      return PATTERN;
+    }
+
+    @Override
+    @NonNull
+    public IPLMarkupToken createToken (@NonNull final String sText, @NonNull final Matcher aMatcher)
+    {
+      return new IPLMarkupToken.Placeholder (aMatcher.group (2));
     }
 
     @Override

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0"
+          title="Invoice #{invoice.number}" author="#{invoice.seller.name}" language="en" font-size="10">
+  <style id="h1" font-weight="bold" font-size="18" color="#003366" margin-bottom="8" />
+  <style id="small" font-size="8" color="dark-gray" />
+  <style id="th" font-weight="bold" fill-color="#e0e0e0" />
+  <style id="num" text-align="right" />
+
+  <let name="total" value="sum(invoice.lines, 'amount')" />
+
+  <macro name="address">
+    <param name="party" />
+    <param name="label" />
+    <vbox>
+      <text style="small">#{label}</text>
+      <text font-weight="bold">#{party.name}</text>
+      <for-each var="line" in="party.address">
+        <text>#{line}</text>
+      </for-each>
+    </vbox>
+  </macro>
+
+  <pageset size="A4" margin="20mm">
+    <footer>
+      <text style="small" text-align="right">Page <placeholder id="total-page-number"/> of <placeholder id="total-page-count"/></text>
+    </footer>
+
+    <text style="h1">Invoice #{invoice.number}</text>
+
+    <hbox>
+      <col width="50%"><call macro="address" party="#{invoice.seller}" label="From" /></col>
+      <col width="50%"><call macro="address" party="#{invoice.buyer}" label="To" /></col>
+    </hbox>
+    <spacer height="12" />
+
+    <table widths="60% 15% 25%" header-rows="1" grid="full" grid-style="0.5 gray">
+      <row padding="3">
+        <cell style="th">Item</cell>
+        <cell style="th num">Qty</cell>
+        <cell style="th num">Amount</cell>
+      </row>
+      <for-each var="line" in="invoice.lines" status="s">
+        <row padding="3" fill-color="#{s.index % 2 eq 1 ? '#f4f4f4' : null}">
+          <cell>
+            <text>#{line.name}</text>
+            <if test="not empty(line.details)">
+              <list type="lower-alpha" font-size="8">
+                <for-each var="d" in="line.details">
+                  <item>#{d}</item>
+                </for-each>
+              </list>
+            </if>
+          </cell>
+          <cell style="num">#{line.qty}</cell>
+          <cell style="num">#{formatNumber(line.amount, '#,##0.00')}</cell>
+        </row>
+      </for-each>
+      <row padding="3">
+        <cell colspan="2" font-weight="bold">Total</cell>
+        <cell style="num" font-weight="bold">#{formatNumber(total, '#,##0.00')} #{invoice.currency}</cell>
+      </row>
+    </table>
+
+    <spacer height="12" />
+    <choose>
+      <when test="invoice.paid">
+        <text color="green">Paid - thank you.</text>
+      </when>
+      <otherwise>
+        <richtext>Please pay **#{formatNumber(total, '#,##0.00')} #{invoice.currency}** within *#{invoice.terms} days*.<br/>Reference: #{invoice.reference}</richtext>
+      </otherwise>
+    </choose>
+  </pageset>
+</document>

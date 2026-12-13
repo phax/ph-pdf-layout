@@ -19,12 +19,14 @@ package com.helger.pdflayout.richtext.run;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import com.helger.annotation.Nonempty;
 import com.helger.annotation.concurrent.Immutable;
 import com.helger.annotation.style.ReturnsMutableCopy;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.tostring.ToStringGenerator;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.ICommonsList;
+import com.helger.pdflayout.base.EPLPlaceholder;
 import com.helger.pdflayout.richtext.annotation.IPLRichTextAnnotation;
 import com.helger.pdflayout.richtext.annotation.PLHyperlinkAnnotation;
 import com.helger.pdflayout.richtext.annotation.PLStrikethroughAnnotation;
@@ -46,6 +48,7 @@ public final class PLRichTextRun
   private final FontSpec m_aFontSpec;
   private final ICommonsList <IPLRichTextAnnotation> m_aAnnotations;
   private final float m_fBaselineOffsetScale;
+  private final String m_sPlaceholder;
 
   public PLRichTextRun (@NonNull final String sText, @NonNull final FontSpec aFontSpec)
   {
@@ -64,12 +67,103 @@ public final class PLRichTextRun
                         @Nullable final ICommonsList <IPLRichTextAnnotation> aAnnotations,
                         final float fBaselineOffsetScale)
   {
+    this (sText, aFontSpec, aAnnotations, fBaselineOffsetScale, null);
+  }
+
+  private PLRichTextRun (@NonNull final String sText,
+                         @NonNull final FontSpec aFontSpec,
+                         @Nullable final ICommonsList <IPLRichTextAnnotation> aAnnotations,
+                         final float fBaselineOffsetScale,
+                         @Nullable final String sPlaceholder)
+  {
     ValueEnforcer.notNull (sText, "Text");
     ValueEnforcer.notNull (aFontSpec, "FontSpec");
     m_sText = sText;
     m_aFontSpec = aFontSpec;
     m_aAnnotations = aAnnotations == null ? new CommonsArrayList <> () : new CommonsArrayList <> (aAnnotations);
     m_fBaselineOffsetScale = fBaselineOffsetScale;
+    m_sPlaceholder = sPlaceholder;
+  }
+
+  /**
+   * Create a run that shows a placeholder, e.g. the page number. It is replaced with its value when
+   * the page is rendered, and is never wrapped.
+   *
+   * @param ePlaceholder
+   *        The placeholder. May not be <code>null</code>.
+   * @param aFontSpec
+   *        The font. May not be <code>null</code>.
+   * @param aAnnotations
+   *        The annotations. May be <code>null</code>.
+   * @param fBaselineOffsetScale
+   *        The baseline offset scale, 0 for none.
+   * @return The new run. Never <code>null</code>.
+   * @since 8.5.0
+   */
+  @NonNull
+  public static PLRichTextRun createPlaceholder (@NonNull final EPLPlaceholder ePlaceholder,
+                                                 @NonNull final FontSpec aFontSpec,
+                                                 @Nullable final ICommonsList <IPLRichTextAnnotation> aAnnotations,
+                                                 final float fBaselineOffsetScale)
+  {
+    ValueEnforcer.notNull (ePlaceholder, "Placeholder");
+    return _createPlaceholder (ePlaceholder.getVariable (), aFontSpec, aAnnotations, fBaselineOffsetScale);
+  }
+
+  /**
+   * Create a run that shows a custom placeholder. Its value is defined for the page set under the
+   * name <code>${name}</code>; without a value it is shown with its name.
+   *
+   * @param sName
+   *        The name without <code>${</code> and <code>}</code>. May neither be <code>null</code> nor
+   *        empty.
+   * @param aFontSpec
+   *        The font. May not be <code>null</code>.
+   * @param aAnnotations
+   *        The annotations. May be <code>null</code>.
+   * @param fBaselineOffsetScale
+   *        The baseline offset scale, 0 for none.
+   * @return The new run. Never <code>null</code>.
+   * @since 8.5.0
+   */
+  @NonNull
+  public static PLRichTextRun createPlaceholder (@NonNull @Nonempty final String sName,
+                                                 @NonNull final FontSpec aFontSpec,
+                                                 @Nullable final ICommonsList <IPLRichTextAnnotation> aAnnotations,
+                                                 final float fBaselineOffsetScale)
+  {
+    ValueEnforcer.notEmpty (sName, "Name");
+    return _createPlaceholder ("${" + sName + "}", aFontSpec, aAnnotations, fBaselineOffsetScale);
+  }
+
+  @NonNull
+  private static PLRichTextRun _createPlaceholder (@NonNull final String sPlaceholder,
+                                                   @NonNull final FontSpec aFontSpec,
+                                                   @Nullable final ICommonsList <IPLRichTextAnnotation> aAnnotations,
+                                                   final float fBaselineOffsetScale)
+  {
+    // The text is the placeholder itself, until it is replaced
+    return new PLRichTextRun (sPlaceholder, aFontSpec, aAnnotations, fBaselineOffsetScale, sPlaceholder);
+  }
+
+  /**
+   * @return The placeholder of this run, e.g. <code>${total-page-count}</code>, or
+   *         <code>null</code> if this is a text run.
+   * @since 8.5.0
+   */
+  @Nullable
+  public String getPlaceholder ()
+  {
+    return m_sPlaceholder;
+  }
+
+  /**
+   * @return <code>true</code> if this run shows a placeholder.
+   * @since 8.5.0
+   */
+  public boolean isPlaceholder ()
+  {
+    return m_sPlaceholder != null;
   }
 
   @NonNull

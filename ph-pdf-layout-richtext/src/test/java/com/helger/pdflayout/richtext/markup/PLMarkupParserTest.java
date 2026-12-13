@@ -20,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.junit.Test;
 
@@ -112,7 +113,26 @@ public final class PLMarkupParserTest
     assertEquals (sText, ((IPLMarkupToken.Text) aTokens.get (0)).getText ());
 
     // With a closing brace at the end only the last opening can use it
-    assertTrue (new PLMarkupParser ().parse (sText + "x]}").size () > 1);
+    assertTrue (new PLMarkupParser ().parse (sText + "https://x]}").size () > 1);
+  }
+
+  @Test
+  public void testLinkSchemeAllowlist ()
+  {
+    // Allowed schemes and internal anchors
+    assertEquals (3, new PLMarkupParser ().parse ("{link[https://example.org]}a{link}").size ());
+    assertEquals (3, new PLMarkupParser ().parse ("{link[#anchor]}a{link}").size ());
+    // Like for PLExternalLink: other schemes and relative URIs are rejected
+    for (final String sURI : new String [] { "javascript:alert(1)", "file:///etc/passwd", "relative" })
+      try
+      {
+        new PLMarkupParser ().parse ("{link[" + sURI + "]}a{link}");
+        fail (sURI);
+      }
+      catch (final IllegalArgumentException ex)
+      {
+        assertTrue (ex.getMessage (), ex.getMessage ().contains ("is not in the allowlist"));
+      }
   }
 
   @Test

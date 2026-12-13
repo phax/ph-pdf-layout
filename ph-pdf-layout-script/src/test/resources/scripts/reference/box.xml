@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLBoxTest and PLRoundedBoxFuncTest: the variable "test" selects the test case, "rounded" selects the
+     rounded box variant, "horzAligns" and "vertAligns" are the IDs of EHorzAlignment and EVertAlignment -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+  <style id="red" border="1 red" />
+  <!-- PLRoundedBoxFuncTest uses boxes with a border radius of 8 -->
+  <style id="box" border-radius="#{rounded ? 8 : null}" />
+  <style id="outer" extends="box" padding="2" fill-color="#{rounded ? 'gray' : 'yellow'}" />
+  <style id="outer-margin" extends="outer" margin="5" />
+
+  <!-- One box per alignment combination with the provided exact size -->
+  <macro name="alignments">
+    <param name="width" />
+    <param name="height" />
+    <param name="lines" default="false" />
+    <for-each var="h" in="horzAligns">
+      <for-each var="v" in="vertAligns">
+        <box style="box" fill-color="yellow" min-width="#{width}" max-width="#{width}" min-height="#{height}" max-height="#{height}"
+             h-align="#{h}" v-align="#{v}" border="1 black">
+          <choose>
+            <when test="lines">
+              <text fill-color="pink" text-align="center" border-radius="#{rounded ? 8 : null}">Text #{h} / #{v}<br />Text is always centered<br />Line 3</text>
+            </when>
+            <otherwise><text fill-color="pink">Text #{h} / #{v}</text></otherwise>
+          </choose>
+        </box>
+      </for-each>
+    </for-each>
+  </macro>
+
+  <choose>
+    <when test="test eq 'basic'">
+      <pageset>
+        <choose>
+          <when test="rounded">
+            <box border-radius="2" border="1 red" fill-color="gray" />
+            <box border-radius="2" padding="10" border="1 red" fill-color="gray" />
+            <box border-radius="2" margin="10" border="1 red" fill-color="gray" />
+            <box style="box" margin="10" padding="5" border="1 red" fill-color="gray" />
+          </when>
+          <otherwise>
+            <box border="1 red" fill-color="yellow" />
+            <box padding="5" border="1 red" fill-color="yellow" />
+            <box margin="5" border="1 red" fill-color="yellow" />
+            <box margin="5" padding="5" border="1 red" fill-color="yellow" />
+          </otherwise>
+        </choose>
+
+        <box style="outer-margin"><text text-align="left" style="red">Left</text></box>
+        <box style="outer"><text text-align="left" style="red" fill-color="pink">Left and<br />Left but longer</text></box>
+        <box style="outer-margin"><text text-align="center" style="red">Center</text></box>
+        <box style="outer"><text text-align="center" style="red" fill-color="pink">Center and<br />Center but longer</text></box>
+        <box style="outer-margin"><text text-align="right" style="red">Right</text></box>
+        <box style="outer"><text text-align="right" style="red" fill-color="pink">Right and<br />Right but longer</text></box>
+        <box style="outer-margin">
+          <text text-align="right" style="red" padding="5" fill-color="pink">Right and<br />Right with padding</text>
+        </box>
+        <box style="outer-margin">
+          <text text-align="right" style="red" margin="5" fill-color="pink">Right and<br />Right but margin</text>
+        </box>
+        <box style="outer-margin">
+          <text style="red" margin="5" padding="5" fill-color="pink">Text with margin and padding</text>
+        </box>
+        <if test="not rounded">
+        <box style="outer-margin" border-top="5 green" border-right="5 blue" border-bottom="5 magenta" border-left="5 red"
+             fill-color="gray">
+          <text text-align="center" border-top="5 red" border-right="5 green" border-bottom="5 blue" border-left="5 magenta"
+                margin="5" padding="5" fill-color="yellow">Text with different borders,<br />margins and paddings</text>
+        </box>
+        </if>
+        <box style="box" padding="2" margin="5" fill-color="green" border="1 blue">
+          <box style="outer-margin" border="1 red">
+            <text style="red" margin="5" padding="5" fill-color="pink">Text with MBP in Box in Box</text>
+          </box>
+        </box>
+        <if test="not rounded">
+        <box padding="2" min-width="200" border="1 black" fill-color="yellow">
+          <text style="red" padding="5" fill-color="pink">Table cell example</text>
+        </box>
+        <box padding="2" min-width="200" border-right="1 black" border-bottom="1 black" border-left="1 black"
+             fill-color="yellow">
+          <text style="red" padding="5" fill-color="pink">Next row</text>
+        </box>
+        <box padding="2" min-width="200" border-right="1 black" border-bottom="1 black" border-left="1 black"
+             fill-color="yellow">
+          <text style="red" padding="5" fill-color="pink" text-align="right" min-width="150">Third row</text>
+        </box>
+        </if>
+      </pageset>
+    </when>
+
+    <when test="test eq 'alignment'">
+      <pageset width="300" height="300" margin="10">
+        <call macro="alignments" width="150" height="30" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'alignment-nested'">
+      <pageset margin="10">
+        <call macro="alignments" width="150" height="50" lines="#{true}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'pagebreak'">
+      <pageset margin="10" font-size="20">
+        <call macro="alignments" width="250" height="120" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'splittable-pagebreak'">
+      <pageset margin="10">
+        <for-each var="i" in="range(0, 100)">
+          <box style="box" splittable="true" fill-color="yellow" padding="8" border="1 black">
+            <text fill-color="pink" text-align="right" splittable="true">Text #{i}<br />line 2 of 4<br />short<br />And finally the last line</text>
+          </box>
+        </for-each>
+      </pageset>
+    </when>
+  </choose>
+</document>

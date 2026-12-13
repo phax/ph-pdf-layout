@@ -85,14 +85,12 @@ public final class PageLayoutPDF820FeaturesTest
                                                                                         .setPadding (0, 0, 4, 0)
                                                                                         .setHorzAlign (EHorzAlignment.CENTER));
 
-    aPS.setPageFooter (new PLText ("Page " +
-                                   EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                   " of " +
-                                   EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (),
-                                   aFontSmall).setReplacePlaceholder (true)
-                                              .setBorderTop (new BorderStyleSpec (PLColor.gray (0x99)))
-                                              .setPadding (4, 0, 0, 0)
-                                              .setHorzAlign (EHorzAlignment.CENTER));
+    aPS.setPageFooter (new PLText ("Page ", aFontSmall).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                       .addText (" of ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                       .setBorderTop (new BorderStyleSpec (PLColor.gray (0x99)))
+                                                       .setPadding (4, 0, 0, 0)
+                                                       .setHorzAlign (EHorzAlignment.CENTER));
 
     // Title page; the heading itself acts as the named destination "toc" so we
     // can link back to it from any chapter.

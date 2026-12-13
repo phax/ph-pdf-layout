@@ -195,29 +195,29 @@ public final class PLPageSetTest
     final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);
     final PLPageSet aPS1 = new PLPageSet (PDRectangle.A4).setMargin (0);
 
-    aPS1.setPageHeader (new PLBox (new PLText (EPLPlaceholder.PAGESET_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable () +
-                                               " / ${custom-var}",
-                                               r10).setID ("header")
-                                                   .setReplacePlaceholder (true)
-                                                   .setFillColor (PLColor.PINK)).setID ("headerbox")
-                                                                                .setHorzAlign (EHorzAlignment.CENTER)
-                                                                                .setBorder (PLColor.GREEN));
+    aPS1.setPageHeader (new PLBox (new PLText ("", r10).addPlaceholder (EPLPlaceholder.PAGESET_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder ("custom-var")
+                                                       .setID ("header")
+                                                       .setFillColor (PLColor.PINK)).setID ("headerbox")
+                                                                            .setHorzAlign (EHorzAlignment.CENTER)
+                                                                            .setBorder (PLColor.GREEN));
 
     final StringBuilder aText = new StringBuilder ();
     for (int i = 0; i < 80; ++i)
@@ -237,29 +237,29 @@ public final class PLPageSetTest
     final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);
     final PLPageSet aPS1 = new PLPageSet (PDRectangle.A4).setMargin (0);
 
-    aPS1.setPageHeader (new PLBox (new PLText (EPLPlaceholder.PAGESET_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable () +
-                                               " / ${custom-var}",
-                                               r10).setID ("header")
-                                                   .setReplacePlaceholder (true)
-                                                   .setFillColor (PLColor.PINK)).setID ("headerbox")
-                                                                                .setHorzAlign (EHorzAlignment.CENTER)
-                                                                                .setBorder (PLColor.GREEN));
+    aPS1.setPageHeader (new PLBox (new PLText ("", r10).addPlaceholder (EPLPlaceholder.PAGESET_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder ("custom-var")
+                                                       .setID ("header")
+                                                       .setFillColor (PLColor.PINK)).setID ("headerbox")
+                                                                            .setHorzAlign (EHorzAlignment.CENTER)
+                                                                            .setBorder (PLColor.GREEN));
 
     final StringBuilder aText = new StringBuilder ();
     for (int i = 0; i < 80; ++i)
@@ -280,29 +280,29 @@ public final class PLPageSetTest
     final FontSpec r10 = new FontSpec (PreloadFont.REGULAR, 10);
     final PLPageSet aPS1 = new PLPageSet (PDRectangle.A4).setMargin (0);
 
-    aPS1.setPageHeader (new PLBox (new PLText (EPLPlaceholder.PAGESET_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.PAGESET_PAGE_COUNT.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_INDEX.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                               " / " +
-                                               EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable () +
-                                               " / ${custom-var}",
-                                               r10).setID ("header")
-                                                   .setReplacePlaceholder (true)
-                                                   .setFillColor (PLColor.PINK)).setID ("headerbox")
-                                                                                .setHorzAlign (EHorzAlignment.CENTER)
-                                                                                .setBorder (PLColor.GREEN));
+    aPS1.setPageHeader (new PLBox (new PLText ("", r10).addPlaceholder (EPLPlaceholder.PAGESET_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_INDEX)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                       .addText (" / ")
+                                                       .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                       .addText (" / ")
+                                                       .addPlaceholder ("custom-var")
+                                                       .setID ("header")
+                                                       .setFillColor (PLColor.PINK)).setID ("headerbox")
+                                                                            .setHorzAlign (EHorzAlignment.CENTER)
+                                                                            .setBorder (PLColor.GREEN));
 
     final StringBuilder aText = new StringBuilder ();
     for (int i = 0; i < 80; ++i)

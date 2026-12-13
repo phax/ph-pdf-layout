@@ -1,0 +1,609 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!--
+  The PDF layout of an EN 16931 electronic invoice. It covers the business terms of the minimal and the full example
+  invoice of EN 16931:2026.
+
+  The variable "invoice" contains the invoice: plain values, dates and amounts, and the names of the codes, grouped
+  like the business groups of EN 16931. The parameters "language", "formats", "theme" and "labels" can be passed
+  with the data: a map is merged with the default, so that e.g. only one colour or label can be changed.
+
+  Texts with markup (bold labels, italic details, line breaks) are built as rich text markup: values go through
+  escapeMarkup, so that they never become markup, and raw() inserts the result. "[x for x in [1] if condition]" is a
+  list with one element or an empty list. The functions at the beginning format values and create safe links.
+
+  The function en16931ColumnWidths (registered from Java) calculates the column widths of a table from the markup of
+  its cells.
+-->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" locale="#{language}" font-size="10"
+          title="#{labels.invoice}: #{invoice.number}" author="#{invoice.seller.name}"
+          subject="EN 16931:2026 #{labels.invoice}" keywords="EN 16931, #{labels.invoice}" language="#{language}">
+  <!-- The language of the dates and numbers -->
+  <param name="language" default="'en'" />
+  <!-- The patterns of dates, amounts and percentages -->
+  <param name="formats" default="{date: 'MMMM d, yyyy', amount: '#,##0.00', percent: '0.00'}" />
+  <!-- The colours -->
+  <param name="theme"
+         default="{accent: '#245c64', muted: '#667085', faint: '#98a2b3', rule: '#e4e7ec', ink: '#1d2433',
+                   separator: '#808080', totals: '#f6f7f9', payment: '#e8f1f2', due: '#245c64', dueText: 'white',
+                   attribution: '#d3d3d3'}" />
+  <!-- The texts, by the identifier of the business term or group, or by name -->
+  <param name="labels"
+         default="{invoice: 'Invoice', page: 'Page', pageOf: 'of',
+                   'BG-4': 'Seller', 'BG-7': 'Buyer', delivery: 'Delivery', 'BG-10': 'Payee',
+                   'BG-11': 'Seller tax representative',
+                   'BG-14': 'Invoicing period', references: 'References', notes: 'Notes', lines: 'Invoice lines',
+                   'BG-27': 'Invoice line allowance', 'BG-28': 'Invoice line charges and taxes',
+                   allowancesCharges: 'Allowances and charges', vatBreakdown: 'VAT breakdown', payment: 'Payment',
+                   'BG-17': 'Credit transfer', 'BG-33': 'Payment terms', supportingDocuments: 'Supporting documents',
+                   due: 'Amount due',
+                   colNumber: '#', colDescription: 'Description', colQuantity: 'Qty', colUnitPrice: 'Unit price',
+                   colVat: 'VAT', colLineTotal: 'Line total', colReason: 'Reason', colBase: 'Base amount',
+                   colPercentage: '%', colAmount: 'Amount', colVatCategory: 'VAT category', colVatRate: 'VAT rate',
+                   colVatTaxable: 'Taxable amount', colVatAmount: 'VAT amount',
+                   'BT-2': 'Invoice issue date', 'BT-3': 'Invoice type code', 'BT-5': 'Invoice currency code',
+                   'BT-6': 'VAT accounting currency code', 'BT-7': 'Value added tax point date',
+                   'BT-8': 'Value added tax point date code', 'BT-9': 'Payment due date', 'BT-10': 'Buyer reference',
+                   'BT-11': 'Project reference', 'BT-12': 'Contract reference', 'BT-13': 'Purchase order reference',
+                   'BT-14': 'Sales order reference', 'BT-15': 'Receiving advice reference',
+                   'BT-16': 'Despatch advice reference', 'BT-17': 'Tender or lot reference',
+                   'BT-18': 'Invoiced object identifier', 'BT-19': 'Buyer accounting reference',
+                   'BT-197': 'Delivery note reference', 'BG-3': 'Preceding invoice reference',
+                   'BT-23': 'Business process type', 'BT-24': 'Specification identifier',
+                   'BT-29': 'Seller identifier', 'BT-30': 'Seller legal registration identifier',
+                   'BT-31': 'Seller VAT identifier', 'BT-32': 'Seller tax registration identifier',
+                   'BT-34': 'Seller electronic address', 'BT-46': 'Buyer identifier',
+                   'BT-47': 'Buyer legal registration identifier', 'BT-48': 'Buyer VAT identifier',
+                   'BT-49': 'Buyer electronic address', 'BT-60': 'Payee identifier',
+                   'BT-61': 'Payee legal registration identifier', 'BT-63': 'Seller tax representative VAT identifier',
+                   'BT-71': 'Deliver to location identifier', 'BT-72': 'Actual delivery date',
+                   'BT-81': 'Payment means type code', 'BT-83': 'Remittance information',
+                   'BT-106': 'Sum of invoice line net amounts', 'BT-107': 'Sum of allowances on document level',
+                   'BT-108': 'Sum of charges and taxes on document level', 'BT-109': 'Invoice total amount without VAT',
+                   'BT-110': 'Invoice total VAT amount', 'BT-111': 'Invoice total VAT amount in VAT accounting currency',
+                   'BT-112': 'Invoice total amount with VAT', 'BT-113': 'Paid amount', 'BT-114': 'Rounding amount',
+                   'BT-118': 'VAT category code', 'BT-126': 'Invoice line identifier', 'BT-127': 'Invoice line note',
+                   'BT-128': 'Invoice line object identifier', 'BG-26': 'Invoice line period',
+                   'BT-132': 'Purchase order line reference', 'BT-133': 'Invoice line buyer accounting reference',
+                   'BT-147': 'Item price discount', 'BT-148': 'Item gross price', 'BT-149': 'Item price base quantity',
+                   'BT-155': 'Item seller\'s identifier', 'BT-156': 'Item buyer\'s identifier',
+                   'BT-157': 'Item standard identifier', 'BT-158': 'Item classification identifier',
+                   'BT-158-2': 'Item classification identifier scheme version identifier',
+                   'BT-159': 'Item country of origin'}" />
+
+  <style id="accent-text" color="#{theme.accent}" />
+  <style id="muted" color="#{theme.muted}" />
+  <style id="faint" color="#{theme.faint}" />
+  <!-- A block with the paragraph gap below -->
+  <style id="block" margin-bottom="4" />
+  <!-- The small grey text below the name of a party -->
+  <style id="muted-block" extends="block" font-size="8.5" color="#{theme.muted}" />
+  <style id="cell" border-bottom="0.5 #{theme.rule}" />
+  <style id="header-cell" border-bottom="1 #{theme.ink}" />
+  <!-- A block quote -->
+  <style id="quote" margin-bottom="4" padding-left="6" border-left="2 #{theme.separator}" role="BlockQuote" />
+  <!-- The box around a group of blocks -->
+  <style id="group" margin-bottom="4" role="Div" />
+
+  <!-- A hard line break in the markup -->
+  <let name="br" value="'\\\n'" />
+  <!-- An amount with the currency symbol and a non-breaking space -->
+  <function name="displayAmount">
+    <param name="amount" />
+    <param name="symbol" default="invoice.currencySymbol" />
+    <return value="symbol + '&#160;' + formatNumber (amount, formats.amount)" />
+  </function>
+
+  <function name="displayDate">
+    <param name="date" />
+    <return value="formatDate (date, formats.date)" />
+  </function>
+
+  <function name="displayPercent">
+    <param name="percent" />
+    <return value="formatNumber (percent, formats.percent) + '%'" />
+  </function>
+
+  <!-- The markup of a link: only http, https and mailto links become links, other values are shown as text -->
+  <function name="safeLink">
+    <param name="url" />
+    <param name="text" default="url" />
+    <let name="safe" value="matches (url, '(?i)(https?://|mailto:)[^\\[\\]{}\\s]+')" />
+    <return value="safe ? '{link[' + url + ']}' + escapeMarkup (text) + '{link}' : escapeMarkup (text)" />
+  </function>
+
+  <!-- A paragraph of rich text markup -->
+  <macro name="paragraph">
+    <param name="markup" />
+    <param name="style" default="'block'" />
+    <box style="#{style}"><richtext>#{raw (markup)}</richtext></box>
+  </macro>
+
+  <!-- A block quote with one paragraph of rich text markup -->
+  <macro name="quote">
+    <param name="markup" />
+    <box style="quote">
+      <vbox><call macro="paragraph" markup="#{markup}" /></vbox>
+    </box>
+  </macro>
+
+  <!-- A table of label/value pairs: "rows" is a list of [label markup, value markup], "cellPercent" the width of the
+       cell of the row the table is in -->
+  <macro name="key-value-table">
+    <param name="rows" />
+    <param name="cellPercent" />
+    <param name="valueAlign" default="'left'" />
+    <param name="color" default="'black'" />
+    <param name="bold" default="false" />
+    <table widths="#{en16931ColumnWidths (rows, 0, cellPercent)}">
+      <for-each var="r" in="rows">
+        <row keep-together="90%">
+          <cell style="cell">
+            <box padding="3"><richtext font-weight="#{bold ? 'bold' : null}" color="#{color}">#{raw (r[0])}</richtext></box>
+          </cell>
+          <cell style="cell">
+            <box padding="3" h-align="#{valueAlign}">
+              <richtext font-weight="#{bold ? 'bold' : null}" color="#{color}" text-align="#{valueAlign}">#{raw (r[1])}</richtext>
+            </box>
+          </cell>
+        </row>
+      </for-each>
+    </table>
+  </macro>
+
+  <!-- A table with a header row: "headers" are the texts of the header, "aligns" the alignment of each column and
+       "rows" the markup of the cells - an empty cell holds a small spacer -->
+  <macro name="data-table">
+    <param name="headers" />
+    <param name="aligns" />
+    <param name="rows" />
+    <param name="cellPercent" default="null" />
+    <table widths="#{en16931ColumnWidths ([headers] + rows, 1, cellPercent)}" header-rows="1">
+      <row keep-together="90%">
+        <for-each var="h" in="headers" index="i">
+          <cell style="header-cell">
+            <box padding="3" h-align="#{aligns[i]}">
+              <richtext font-weight="bold" font-size="7.5" style="muted" text-align="#{aligns[i]}">#{upper (h)}</richtext>
+            </box>
+          </cell>
+        </for-each>
+      </row>
+      <for-each var="r" in="rows">
+        <row keep-together="90%">
+          <for-each var="c" in="r" index="i">
+            <cell style="cell">
+              <choose>
+                <when test="empty (c)"><spacer width="1" /></when>
+                <otherwise>
+                  <box padding="3" h-align="#{aligns[i]}"><richtext text-align="#{aligns[i]}">#{raw (c)}</richtext></box>
+                </otherwise>
+              </choose>
+            </cell>
+          </for-each>
+        </row>
+      </for-each>
+    </table>
+  </macro>
+
+  <!-- A bullet list: "items" is a list of rich text markup -->
+  <macro name="bullet-list">
+    <param name="items" />
+    <box style="block">
+      <list type="text" marker="•" marker-width="10" rich-marker="true">
+        <for-each var="i" in="items">
+          <item><vbox><call macro="paragraph" markup="#{i}" /></vbox></item>
+        </for-each>
+      </list>
+    </box>
+  </macro>
+
+  <macro name="section-heading">
+    <param name="title" />
+    <box margin-top="8" margin-bottom="3">
+      <richtext font-weight="bold" font-size="8" style="muted" keep-together="90%" role="H2">#{upper (title)}</richtext>
+    </box>
+  </macro>
+
+  <!-- A horizontal rule -->
+  <macro name="rule">
+    <param name="border" />
+    <box margin="4 0" border-top="#{border}"><spacer height="1" /></box>
+  </macro>
+
+  <!-- The small label above a block -->
+  <macro name="label">
+    <param name="text" />
+    <box style="block"><richtext font-weight="bold" font-size="7.5" style="muted">#{text}</richtext></box>
+  </macro>
+
+  <!-- A party: label, name, trading name, address, identifiers ("details" are plain texts), contact and legal
+       information -->
+  <macro name="party">
+    <param name="label" />
+    <param name="name" />
+    <param name="tradingName" default="null" />
+    <param name="address" default="null" />
+    <param name="details" default="[]" />
+    <param name="contact" default="null" />
+    <param name="legalInfo" default="null" />
+    <vbox>
+      <call macro="label" text="#{label}" />
+      <if test="not empty (name)">
+        <box style="block"><richtext font-weight="bold" font-size="11">#{name}</richtext></box>
+      </if>
+      <if test="not empty (tradingName)">
+        <box style="muted-block"><richtext>#{tradingName}</richtext></box>
+      </if>
+      <let name="addressLines"
+           value="address eq null ? [] : [escapeMarkup (l) for l in default (address.lines, [])] +
+                                         [escapeMarkup (address.countryName) for x in [1] if address.countryName ne null]" />
+      <if test="not empty (addressLines)">
+        <call macro="paragraph" markup="#{join (addressLines, br)}" />
+      </if>
+      <let name="contactLine"
+           value="contact eq null ? '' : join ([escapeMarkup (x) for x in [contact.name, contact.phone] if x ne null] +
+                                               [safeLink ('mailto:' + contact.email, contact.email) for x in [1] if contact.email ne null],
+                                               ' · ')" />
+      <let name="mutedLines" value="[escapeMarkup (d) for d in details] + [contactLine for x in [1] if not empty (contactLine)]" />
+      <if test="not empty (mutedLines)">
+        <call macro="paragraph" markup="#{join (mutedLines, br)}" style="muted-block" />
+      </if>
+      <if test="not empty (legalInfo)">
+        <call macro="quote" markup="#{escapeMarkup (legalInfo)}" />
+      </if>
+    </vbox>
+  </macro>
+
+  <pageset size="A4" margin="56.692913">
+    <!-- The header from the second page on -->
+    <first-page-header />
+    <header>
+      <box margin-top="28.346457" margin-bottom="4">
+        <vbox>
+          <box style="block">
+            <richtext font-size="7.5" style="faint">#{invoice.seller.name} · #{labels.invoice} #{invoice.number}</richtext>
+          </box>
+        </vbox>
+      </box>
+    </header>
+    <footer>
+      <vbox>
+        <box margin-top="4">
+          <vbox>
+            <box style="block">
+              <richtext font-size="7.5" style="faint">#{invoice.number} · #{labels.page} <placeholder id="total-page-number"/> #{labels.pageOf} <placeholder id="total-page-count"/></richtext>
+            </box>
+          </vbox>
+        </box>
+        <!-- The attribution of the program that created the reference PDFs -->
+        <box margin-top="4" h-align="right">
+          <richtext font-size="6" color="#{theme.attribution}" text-align="right">{link[https://github.com/phax/phlox]}Generated by phlox · open-source edition · github.com/phax/phlox{link}</richtext>
+        </box>
+      </vbox>
+    </footer>
+
+    <!-- Title and document data -->
+    <box style="group">
+      <hbox keep-together="90%">
+        <col width="*">
+          <box>
+            <vbox>
+              <box style="block"><richtext font-weight="bold" font-size="8.5" style="accent-text">#{labels.invoice}</richtext></box>
+              <box margin-bottom="6">
+                <richtext font-weight="bold" font-size="18" keep-together="90%" role="H1">#{invoice.number}</richtext>
+              </box>
+              <call macro="key-value-table" cellPercent="#{100}"
+                    rows="#{[[escapeMarkup (x[0]), escapeMarkup (x[1])] for x in [
+                               [labels['BT-2'], displayDate (invoice.issueDate)],
+                               [labels['BT-9'], invoice.dueDate eq null ? null : displayDate (invoice.dueDate)],
+                               [labels['BT-7'], invoice.taxPointDate eq null ? null : displayDate (invoice.taxPointDate)],
+                               [labels['BT-8'], invoice.taxPointDateCodeName],
+                               [labels['BT-5'], invoice.currency],
+                               [labels['BT-6'], invoice.vatCurrency],
+                               [labels['BT-10'], invoice.buyerReference],
+                               [labels['BT-3'], invoice.typeCode + ' — ' + invoice.typeCodeName]] if x[1] ne null]}" />
+            </vbox>
+          </box>
+        </col>
+      </hbox>
+    </box>
+    <call macro="rule" border="1.5 #{theme.accent}" />
+
+    <!-- Seller and buyer -->
+    <let name="seller" value="invoice.seller" />
+    <let name="buyer" value="invoice.buyer" />
+    <box style="group">
+      <hbox keep-together="90%">
+        <col width="*">
+          <box margin-right="14">
+            <call macro="party" label="#{labels['BG-4']}" name="#{seller.name}" tradingName="#{seller.tradingName}"
+                  address="#{seller.address}" contact="#{seller.contact}" legalInfo="#{seller.legalInfo}"
+                  details="#{[x[0] + ': ' + x[1] for x in [
+                               [labels['BT-29'], seller.identifier],
+                               [labels['BT-31'], seller.vatIdentifier],
+                               [labels['BT-32'], seller.taxRegistrationIdentifier],
+                               [labels['BT-30'], seller.legalRegistrationIdentifier],
+                               [labels['BT-34'], seller.electronicAddress]] if x[1] ne null]}" />
+          </box>
+        </col>
+        <col width="*">
+          <box>
+            <call macro="party" label="#{labels['BG-7']}" name="#{buyer.name}" tradingName="#{buyer.tradingName}"
+                  address="#{buyer.address}" contact="#{buyer.contact}"
+                  details="#{[x[0] + ': ' + x[1] for x in [
+                               [labels['BT-46'], buyer.identifier],
+                               [labels['BT-48'], buyer.vatIdentifier],
+                               [labels['BT-47'], buyer.legalRegistrationIdentifier],
+                               [labels['BT-49'], buyer.electronicAddress]] if x[1] ne null]}" />
+          </box>
+        </col>
+      </hbox>
+    </box>
+    <call macro="rule" border="0.75 #{theme.separator}" />
+
+    <!-- The further parties: delivery, payee, tax representative -->
+    <box style="group">
+      <hbox keep-together="90%">
+        <for-each var="k" in="[k for k in ['delivery', 'payee', 'taxRepresentative'] if invoice[k] ne null]" status="st">
+          <let name="p" value="invoice[k]" />
+          <col width="*">
+            <box margin-right="#{st.last ? null : 14}">
+              <choose>
+                <when test="k eq 'delivery'">
+                  <call macro="party" label="#{labels.delivery}" name="#{p.name}" address="#{p.address}"
+                        details="#{[x[0] + ': ' + x[1] for x in [
+                                     [labels['BT-71'], p.locationIdentifier],
+                                     [labels['BT-72'], p.date eq null ? null : displayDate (p.date)]] if x[1] ne null]}" />
+                </when>
+                <when test="k eq 'payee'">
+                  <call macro="party" label="#{labels['BG-10']}" name="#{p.name}"
+                        details="#{[x[0] + ': ' + x[1] for x in [
+                                     [labels['BT-60'], p.identifier],
+                                     [labels['BT-61'], p.legalRegistrationIdentifier]] if x[1] ne null]}" />
+                </when>
+                <otherwise>
+                  <call macro="party" label="#{labels['BG-11']}" name="#{p.name}" address="#{p.address}"
+                        details="#{[labels['BT-63'] + ': ' + p.vatIdentifier]}" />
+                </otherwise>
+              </choose>
+            </box>
+          </col>
+        </for-each>
+      </hbox>
+    </box>
+
+    <if test="invoice.invoicingPeriod">
+      <call macro="section-heading" title="#{labels['BG-14']}" />
+      <call macro="paragraph"
+            markup="#{escapeMarkup (displayDate (invoice.invoicingPeriod.start) + ' — ' + displayDate (invoice.invoicingPeriod.end))}" />
+    </if>
+
+    <!-- References -->
+    <let name="refs" value="invoice.references" />
+    <let name="references"
+         value="refs eq null ? [] :
+                ['**' + escapeMarkup (x[0]) + ':** ' + escapeMarkup (x[1]) for x in [
+                   [labels['BT-11'], refs.project],
+                   [labels['BT-12'], refs.contract],
+                   [labels['BT-13'], refs.purchaseOrder],
+                   [labels['BT-14'], refs.salesOrder],
+                   [labels['BT-15'], refs.receivingAdvice],
+                   [labels['BT-16'], refs.despatchAdvice],
+                   [labels['BT-197'], refs.deliveryNote],
+                   [labels['BT-17'], refs.tenderOrLot],
+                   [labels['BT-18'], refs.invoicedObject],
+                   [labels['BT-19'], refs.buyerAccounting]] if x[1] ne null] +
+                ['**' + escapeMarkup (labels['BG-3']) + ':** ' + escapeMarkup (pi.reference + (pi.issueDate eq null ? '' : ' (' + displayDate (pi.issueDate) + ')'))
+                 for pi in default (refs.precedingInvoices, [])]" />
+    <if test="not empty (references)">
+      <call macro="section-heading" title="#{labels.references}" />
+      <call macro="bullet-list" items="#{references}" />
+    </if>
+
+    <if test="not empty (invoice.notes)">
+      <call macro="section-heading" title="#{labels.notes}" />
+      <for-each var="n" in="invoice.notes">
+        <call macro="paragraph"
+              markup="#{(n.subjectName eq null ? '' : '*[' + escapeMarkup (n.subjectName) + ']* ') + escapeMarkup (n.text)}" />
+      </for-each>
+    </if>
+
+    <!-- The invoice lines -->
+    <call macro="section-heading" title="#{labels.lines}" />
+    <call macro="data-table"
+          headers="#{[labels.colNumber, labels.colDescription, labels.colQuantity, labels.colUnitPrice, labels.colVat, labels.colLineTotal]}"
+          aligns="#{['right', 'left', 'right', 'right', 'right', 'right']}"
+          rows="#{[[escapeMarkup (l.id),
+                    join (['**' + escapeMarkup (l.name) + '**'] +
+                          [escapeMarkup (l.description) for x in [1] if l.description ne null] +
+                          ['*' + escapeMarkup (x[0] + ': ' + x[1]) + '*' for x in [
+                             [labels['BT-155'], l.sellerItemIdentifier],
+                             [labels['BT-156'], l.buyerItemIdentifier],
+                             [labels['BT-157'], l.standardIdentifier],
+                             [labels['BT-158'], l.classification eq null ? null :
+                                l.classification.identifier + (l.classification.version eq null ? '' : ' (' + labels['BT-158-2'] + ': ' + l.classification.version + ')')],
+                             [labels['BT-159'], l.originCountryName]] if x[1] ne null] +
+                          ['*' + escapeMarkup (a.name + ': ' + a.value + (a.unit eq null ? '' : ' ' + a.unit)) + '*' for a in default (l.attributes, [])],
+                          br),
+                    escapeMarkup (str (l.quantity) + ' ' + l.unitName),
+                    join ([escapeMarkup (displayAmount (l.price))] +
+                          ['*' + escapeMarkup (x[0] + ': ' + x[1]) + '*' for x in [
+                             [labels['BT-148'], l.grossPrice eq null ? null : displayAmount (l.grossPrice)],
+                             [labels['BT-147'], l.priceDiscount eq null ? null : displayAmount (l.priceDiscount)],
+                             [labels['BT-149'], l.baseQuantity eq null ? null : str (l.baseQuantity) + ' ' + l.baseQuantityUnitName]] if x[1] ne null],
+                          br),
+                    escapeMarkup (l.vatCategoryName + ' ' + displayPercent (l.vatRate)),
+                    escapeMarkup (displayAmount (l.netAmount))] for l in invoice.lines]}" />
+
+    <!-- Allowances and charges of the lines -->
+    <let name="lineAllowances"
+         value="flatten ([[[escapeMarkup (l.id),
+                            (a.reasonCodeName eq null ? '' : '*(' + escapeMarkup (a.reasonCodeName) + ')* ') + escapeMarkup (a.reason),
+                            escapeMarkup (displayAmount (a.baseAmount)),
+                            a.percentage eq null ? '' : displayPercent (a.percentage),
+                            escapeMarkup ('-' + displayAmount (a.amount))] for a in default (l.allowances, [])] for l in invoice.lines])" />
+    <if test="not empty (lineAllowances)">
+      <call macro="section-heading" title="#{labels['BG-27']}" />
+      <call macro="data-table" headers="#{[labels.colNumber, labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount]}"
+            aligns="#{['right', 'left', 'right', 'right', 'right']}" rows="#{lineAllowances}" />
+    </if>
+    <let name="lineCharges"
+         value="flatten ([[[escapeMarkup (l.id),
+                            (a.reasonCodeName eq null ? '' : '*(' + escapeMarkup (a.reasonCodeName) + ')* ') + escapeMarkup (a.reason),
+                            escapeMarkup (displayAmount (a.baseAmount)),
+                            a.percentage eq null ? '' : displayPercent (a.percentage),
+                            escapeMarkup ('+' + displayAmount (a.amount))] for a in default (l.charges, [])] for l in invoice.lines])" />
+    <if test="not empty (lineCharges)">
+      <call macro="section-heading" title="#{labels['BG-28']}" />
+      <call macro="data-table" headers="#{[labels.colNumber, labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount]}"
+            aligns="#{['right', 'left', 'right', 'right', 'right']}" rows="#{lineCharges}" />
+    </if>
+
+    <!-- The further information of all lines in one block quote -->
+    <let name="lineExtras"
+         value="flatten ([['**' + escapeMarkup (labels['BT-126'] + ' ' + l.id + ' — ' + x[0]) + ':** ' + escapeMarkup (x[1]) for x in [
+                            [labels['BT-127'], l.note],
+                            [labels['BT-128'], l.objectIdentifier],
+                            [labels['BG-26'], l.period eq null ? null : displayDate (l.period.start) + ' — ' + displayDate (l.period.end)],
+                            [labels['BT-132'], l.orderLineReference],
+                            [labels['BT-133'], l.buyerAccountingReference]] if x[1] ne null] for l in invoice.lines])" />
+    <if test="not empty (lineExtras)">
+      <call macro="quote" markup="#{join (lineExtras, br)}" />
+    </if>
+
+    <!-- Allowances and charges of the document: one table each -->
+    <if test="not empty (invoice.allowances) or not empty (invoice.charges)">
+      <call macro="section-heading" title="#{labels.allowancesCharges}" />
+      <for-each var="ac" in="[['-', default (invoice.allowances, [])], ['+', default (invoice.charges, [])]]">
+        <if test="not empty (ac[1])">
+          <call macro="data-table" headers="#{[labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount, labels.colVatCategory, labels.colVatRate]}"
+                aligns="#{['left', 'right', 'right', 'right', 'left', 'right']}"
+                rows="#{[[escapeMarkup (default (a.reason, '')) + (a.reasonCodeName eq null ? '' : ' *(' + escapeMarkup (a.reasonCodeName) + ')*'),
+                          escapeMarkup (displayAmount (a.baseAmount)),
+                          a.percentage eq null ? '' : displayPercent (a.percentage),
+                          escapeMarkup (ac[0] + displayAmount (a.amount)),
+                          escapeMarkup (a.vatCategoryName),
+                          a.vatRate eq null ? '' : displayPercent (a.vatRate)] for a in ac[1]]}" />
+        </if>
+      </for-each>
+    </if>
+
+    <!-- VAT breakdown and totals -->
+    <let name="t" value="invoice.totals" />
+    <box style="group">
+      <hbox keep-together="90%">
+        <col width="*">
+          <box margin-right="14">
+            <vbox>
+              <if test="not empty (invoice.vatBreakdown)">
+                <call macro="section-heading" title="#{labels.vatBreakdown}" />
+                <call macro="data-table"
+                      headers="#{[labels.colVatCategory, labels.colVatTaxable, labels.colVatRate, labels.colVatAmount]}"
+                      aligns="#{['left', 'right', 'right', 'right']}" cellPercent="#{58}"
+                      rows="#{[[escapeMarkup (v.categoryName) + (v.exemptionReasonCodeName eq null ? '' : ' *(' + escapeMarkup (v.exemptionReasonCodeName) + ')*'),
+                                escapeMarkup (displayAmount (v.taxableAmount)),
+                                displayPercent (v.rate),
+                                escapeMarkup (displayAmount (v.taxAmount))] for v in invoice.vatBreakdown]}" />
+                <let name="exemptions"
+                     value="[escapeMarkup (labels['BT-118'] + ' ' + v.categoryCode) + ': ' + escapeMarkup (v.exemptionReason) for v in invoice.vatBreakdown if v.exemptionReason ne null]" />
+                <if test="not empty (exemptions)">
+                  <call macro="quote" markup="#{join (exemptions, br)}" />
+                </if>
+              </if>
+            </vbox>
+          </box>
+        </col>
+        <col width="42%">
+          <box>
+            <vbox>
+              <box style="block" padding="8" fill-color="#{theme.totals}">
+                <vbox>
+                  <call macro="key-value-table" valueAlign="right" cellPercent="#{42}"
+                        rows="#{[[x[2] ? '**' + escapeMarkup (x[0]) + '**' : escapeMarkup (x[0]), x[2] ? '**' + escapeMarkup (x[1]) + '**' : escapeMarkup (x[1])] for x in [
+                                   [labels['BT-106'], displayAmount (t.lineNet), false],
+                                   [labels['BT-107'], t.allowances eq null ? null : '-' + displayAmount (t.allowances), false],
+                                   [labels['BT-108'], t.charges eq null ? null : '+' + displayAmount (t.charges), false],
+                                   [labels['BT-109'], displayAmount (t.withoutVat), false],
+                                   [labels['BT-110'], displayAmount (t.vat), false],
+                                   [labels['BT-111'], t.vatInAccountingCurrency eq null ? null : displayAmount (t.vatInAccountingCurrency, invoice.vatCurrencySymbol), false],
+                                   [labels['BT-112'], displayAmount (t.withVat), true],
+                                   [labels['BT-113'], t.paid eq null ? null : '-' + displayAmount (t.paid), false],
+                                   [labels['BT-114'], t.rounding eq null ? null : displayAmount (t.rounding), false]] if x[1] ne null]}" />
+                </vbox>
+              </box>
+              <box style="block" padding="8" fill-color="#{theme.due}">
+                <vbox>
+                  <call macro="key-value-table" valueAlign="right" color="#{theme.dueText}" bold="#{true}" cellPercent="#{42}"
+                        rows="#{[[escapeMarkup (labels.due), escapeMarkup (displayAmount (t.due))]]}" />
+                </vbox>
+              </box>
+            </vbox>
+          </box>
+        </col>
+      </hbox>
+    </box>
+
+    <!-- Payment instructions -->
+    <let name="pay" value="invoice.payment" />
+    <if test="pay">
+      <box style="group" padding="10" fill-color="#{theme.payment}">
+        <vbox keep-together="90%">
+          <call macro="label" text="#{labels.payment}" />
+          <let name="payLines"
+               value="['**' + escapeMarkup (labels['BT-81']) + ':** ' + escapeMarkup (pay.meansCodeName) for x in [1] if pay.meansCodeName ne null] +
+                      [escapeMarkup (pay.meansText) for x in [1] if pay.meansText ne null] +
+                      ['*' + escapeMarkup (labels['BT-83']) + ':* ' + escapeMarkup (pay.remittanceInformation) for x in [1] if pay.remittanceInformation ne null]" />
+          <if test="not empty (payLines)">
+            <call macro="paragraph" markup="#{join (payLines, br)}" />
+          </if>
+          <if test="not empty (pay.creditTransfers)">
+            <call macro="label" text="#{labels['BG-17']}" />
+            <call macro="bullet-list"
+                  items="#{[(c.accountName eq null ? '' : escapeMarkup (c.accountName) + ' — ') + '`' + escapeMarkup (c.accountIdentifier) + '`' +
+                            (c.bic eq null ? '' : ' (BIC ' + escapeMarkup (c.bic) + ')') for c in pay.creditTransfers]}" />
+          </if>
+          <if test="pay.qrCode">
+            <image src="#{pay.qrCode}" width="90" height="90" encoding="lossless" margin-bottom="4" />
+          </if>
+        </vbox>
+      </box>
+    </if>
+
+    <if test="not empty (invoice.paymentTerms)">
+      <call macro="section-heading" title="#{labels['BG-33']}" />
+      <for-each var="pt" in="invoice.paymentTerms">
+        <call macro="paragraph" markup="#{escapeMarkup (pt)}" />
+      </for-each>
+    </if>
+
+    <if test="not empty (invoice.supportingDocuments)">
+      <call macro="section-heading" title="#{labels.supportingDocuments}" />
+      <call macro="bullet-list"
+            items="#{['**' + escapeMarkup (d.reference) + '**' +
+                      (d.description eq null ? '' : ' — ' + escapeMarkup (d.description)) +
+                      (d.url eq null ? '' : ' (' + safeLink (d.url) + ')') for d in invoice.supportingDocuments]}" />
+    </if>
+
+    <box style="block">
+      <richtext font-size="7.5" style="muted">#{raw (join ([escapeMarkup (labels['BT-24'] + ': ' + invoice.specificationId) for x in [1] if invoice.specificationId ne null] +
+                                                           [escapeMarkup (labels['BT-23'] + ': ' + invoice.businessProcess) for x in [1] if invoice.businessProcess ne null], ' · '))}</richtext>
+    </box>
+  </pageset>
+</document>

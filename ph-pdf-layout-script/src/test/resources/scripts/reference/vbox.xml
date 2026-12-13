@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLVBoxTest: the variable "test" selects the test case, the long texts come from the data -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+  <style id="red" border="1 red" />
+
+  <!-- One vbox of testAutoHeightAdvanced; "star" is "none", "first", "last" or "both" -->
+  <macro name="auto-vbox">
+    <param name="h" />
+    <param name="i" />
+    <param name="j" />
+    <param name="k" />
+    <param name="star" />
+    <vbox full-width="#{h eq 0}">
+      <text style="red">This should be a #{h eq 0 ? 'full-width ' : ''}example.</text>
+      <if test="star eq 'first' or star eq 'both'">
+        <row height="*"><box border="1 blue">Ich bin ein Stern</box></row>
+      </if>
+      <row height="auto"><box border="1 red">#{i eq 0 ? s1 : s2}</box></row>
+      <row height="auto"><box border="1 yellow">#{j eq 0 ? s1 : s2}</box></row>
+      <row height="auto"><box border="1 green">#{k eq 0 ? s1 : s2}</box></row>
+      <if test="star eq 'last' or star eq 'both'">
+        <row height="*"><box border="1 blue">Ich bin ein Stern</box></row>
+      </if>
+    </vbox>
+  </macro>
+
+  <!-- 40 rows of 10 columns for testSplittableContent* -->
+  <macro name="splittable-content">
+    <param name="s" />
+    <param name="textSplittable" />
+    <vbox splittable="true">
+      <for-each var="i" in="range(0, 40)">
+        <hbox splittable="true">
+          <for-each var="j" in="range(0, 10)">
+            <text border="1 rgb(#{j},#{j * 10},#{j * 20})" splittable="#{textSplittable}">#{s}#{j eq 0 ? s : ''}</text>
+          </for-each>
+        </hbox>
+      </for-each>
+    </vbox>
+  </macro>
+
+  <choose>
+    <when test="test eq 'basic'">
+      <pageset size="A4">
+        <vbox>
+          <text style="red">This is a test String</text>
+          <text style="red" text-align="left">Left</text>
+          <text style="red" text-align="left">Left<br/>Left but longer</text>
+          <text style="red" text-align="center">Center</text>
+          <text style="red" text-align="center">Center<br/>Center but longer</text>
+          <text style="red" text-align="right">Right</text>
+          <text style="red" text-align="right" margin-top="2" padding="5" fill-color="pink">Right<br/>Right but longer</text>
+        </vbox>
+      </pageset>
+    </when>
+
+    <when test="test eq 'height-star'">
+      <pageset width="400" height="600">
+        <vbox>
+          <text style="red">This is a test String determining the width of the content</text>
+          <row height="*">
+            <box h-align="left" v-align="top" fill-color="yellow"><text style="red">Left/top</text></box>
+          </row>
+          <row height="*">
+            <box h-align="center" v-align="middle" fill-color="pink"><text style="red">Center/middle</text></box>
+          </row>
+          <row height="*">
+            <box h-align="right" v-align="bottom" fill-color="magenta"><text style="red">Right/bottom</text></box>
+          </row>
+        </vbox>
+      </pageset>
+    </when>
+
+    <when test="test eq 'height-star-small'">
+      <pageset size="A4">
+        <vbox full-width="false">
+          <text style="red">This is a test String determining the width of the content</text>
+          <row height="*"><box h-align="left" fill-color="yellow"><text style="red">Left</text></box></row>
+          <row height="auto"><box h-align="center" fill-color="pink"><text style="red">Center</text></box></row>
+          <row height="*"><box h-align="right" fill-color="magenta"><text style="red">Right</text></box></row>
+        </vbox>
+      </pageset>
+    </when>
+
+    <when test="test eq 'auto-advanced'">
+      <pageset size="A4">
+        <for-each var="star" in="['none', 'last', 'first', 'both']" status="block">
+          <if test="not block.first">
+            <page-break force="true" />
+          </if>
+          <for-each var="h" in="range(0, 2)">
+            <for-each var="i" in="range(0, 2)">
+              <for-each var="j" in="range(0, 2)">
+                <for-each var="k" in="range(0, 2)">
+                  <call macro="auto-vbox" h="#{h}" i="#{i}" j="#{j}" k="#{k}" star="#{star}" />
+                </for-each>
+              </for-each>
+            </for-each>
+          </for-each>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'auto-advanced-splittable'">
+      <pageset size="A4">
+        <for-each var="h" in="range(0, 2)">
+          <for-each var="i" in="range(0, 2)">
+            <for-each var="j" in="range(0, 2)">
+              <for-each var="k" in="range(0, 2)">
+                <if test="h + i + j + k gt 0">
+                  <text>Forced page break following</text>
+                  <page-break />
+                </if>
+                <vbox full-width="#{h eq 0}" splittable="true">
+                  <text style="red">This is a #{h eq 0 ? 'full-width' : 'regular width'} example (#{h}-#{i}-#{j}-#{k}-).</text>
+                  <row height="*"><box border="1 blue">Ich bin ein Stern</box></row>
+                  <row height="auto">
+                    <box border="1 red" splittable="true"><text splittable="true">#{i eq 0 ? s1 : s3}</text></box>
+                  </row>
+                  <row height="auto">
+                    <box border="1 yellow" splittable="true"><text splittable="true">#{j eq 0 ? s1 : s3}</text></box>
+                  </row>
+                  <row height="auto">
+                    <box border="1 green" splittable="true"><text splittable="true">#{k eq 0 ? s1 : s3}</text></box>
+                  </row>
+                  <row height="*"><box border="1 blue">Ich bin ein Stern</box></row>
+                </vbox>
+              </for-each>
+            </for-each>
+          </for-each>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'splittable-text'">
+      <pageset size="A4">
+        <vbox splittable="true">
+          <for-each var="i" in="range(0, 3)">
+            <text padding="5" style="red" splittable="true">#{s}</text>
+          </for-each>
+        </vbox>
+      </pageset>
+    </when>
+
+    <when test="test eq 'splittable-content-splittable'">
+      <pageset size="A4">
+        <call macro="splittable-content" s="#{s}" textSplittable="true" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'splittable-content-fixed'">
+      <pageset size="A4">
+        <call macro="splittable-content" s="#{s}" textSplittable="false" />
+      </pageset>
+    </when>
+  </choose>
+</document>

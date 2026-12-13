@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -234,7 +235,51 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
   public PLTableRow addAndReturnRow (@NonNull final Iterable <? extends PLTableCell> aCells,
                                      @NonNull final HeightSpec aHeight)
   {
+    return addAndReturnRow (aCells, aHeight, PLTableRow::new);
+  }
+
+  /**
+   * Add a new table row with a custom row implementation and the default row height. All
+   * contained elements are added with the specified width in the constructor. <code>null</code>
+   * elements are represented as empty cells.
+   *
+   * @param aCells
+   *        The cells to add. May not be <code>null</code> but may contain <code>null</code> values.
+   * @param aRowFactory
+   *        The factory for the empty row, e.g. for a subclass of {@link PLTableRow}. May not be
+   *        <code>null</code>.
+   * @return the added table row and never <code>null</code>.
+   * @since 8.5.0
+   */
+  @NonNull
+  public PLTableRow addAndReturnRow (@NonNull final Iterable <? extends PLTableCell> aCells,
+                                     @NonNull final Supplier <? extends PLTableRow> aRowFactory)
+  {
+    return addAndReturnRow (aCells, m_aRows.getDefaultHeight (), aRowFactory);
+  }
+
+  /**
+   * Add a new table row with a custom row implementation. All contained elements are added with
+   * the specified width in the constructor. <code>null</code> elements are represented as empty
+   * cells.
+   *
+   * @param aCells
+   *        The cells to add. May not be <code>null</code> but may contain <code>null</code> values.
+   * @param aHeight
+   *        Row height to be used. May not be <code>null</code>.
+   * @param aRowFactory
+   *        The factory for the empty row, e.g. for a subclass of {@link PLTableRow}. May not be
+   *        <code>null</code>.
+   * @return the added table row and never <code>null</code>.
+   * @since 8.5.0
+   */
+  @NonNull
+  public PLTableRow addAndReturnRow (@NonNull final Iterable <? extends PLTableCell> aCells,
+                                     @NonNull final HeightSpec aHeight,
+                                     @NonNull final Supplier <? extends PLTableRow> aRowFactory)
+  {
     ValueEnforcer.notNull (aCells, "Cells");
+    ValueEnforcer.notNull (aRowFactory, "RowFactory");
 
     // Small consistency check
     {
@@ -252,7 +297,7 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
                                             ")!");
     }
 
-    final PLTableRow aRow = new PLTableRow ();
+    final PLTableRow aRow = aRowFactory.get ();
     int nWidthIndex = 0;
     for (final PLTableCell aCell : aCells)
     {

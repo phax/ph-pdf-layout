@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLTableTest: the variable "test" selects the test case, texts and grid types come from the data -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
+  <style id="th" font-weight="bold" font-size="14" padding="2" />
+  <style id="th-yellow" extends="th" fill-color="yellow" />
+
+  <!-- The 4 column table of the colspan tests -->
+  <macro name="colspan-table">
+    <param name="grid" default="'full'" />
+    <table widths="* * * *" grid="#{grid}" grid-style="1 pink">
+      <row><cell colspan="2">Colspan 2a</cell><cell colspan="2"><text fill-color="yellow">Colspan 2b</text></cell></row>
+      <row><cell colspan="3">Colspan 3a</cell><cell><text fill-color="yellow">Colspan 1b</text></cell></row>
+      <row><cell>Colspan 1a</cell><cell colspan="3"><text fill-color="yellow">Colspan 3b</text></cell></row>
+      <row><cell colspan="4"><text fill-color="yellow">Colspan 4</text></cell></row>
+    </table>
+  </macro>
+
+  <!-- The header row of the grid type tests -->
+  <macro name="grid-header-row">
+    <param name="columns" />
+    <row fill-color="gray">
+      <cell><text style="th-yellow">ID</text></cell>
+      <cell><text style="th-yellow">Name</text></cell>
+      <cell h-align="center"><text style="th-yellow">Sum1</text></cell>
+      <cell h-align="right"><text style="th-yellow">Sum2</text></cell>
+      <if test="columns eq 8">
+        <cell><text style="th">ID</text></cell>
+        <cell><text style="th">Name</text></cell>
+        <cell><text style="th">Sum1</text></cell>
+        <cell><text style="th">Sum2</text></cell>
+      </if>
+    </row>
+  </macro>
+
+  <!-- The content rows of the grid type tests -->
+  <macro name="grid-content-rows">
+    <param name="columns" />
+    <for-each var="i" in="range(0, 10)">
+      <row>
+        <cell>#{i}</cell>
+        <cell><text color="#{i % 3 eq 0 ? 'red' : 'black'}">Name #{i}#{i eq 2 ? ' this is extra text for row 2 that makes this line longer' : ''}</text></cell>
+        <cell h-align="center">#{i * i}</cell>
+        <cell h-align="right">#{i + i}</cell>
+        <if test="columns eq 8">
+          <cell>#{i * i}</cell>
+          <cell>#{i + i}</cell>
+          <cell>#{i * i}</cell>
+          <cell>#{i + i}</cell>
+        </if>
+      </row>
+    </for-each>
+  </macro>
+
+  <!-- The tables of the different width type tests -->
+  <macro name="width-types-table">
+    <param name="widths" />
+    <param name="headers" />
+    <text>First line</text>
+    <table widths="#{widths}" grid="full" grid-style="1 red">
+      <row fill-color="green">
+        <for-each var="h" in="headers"><cell>#{h}</cell></for-each>
+      </row>
+      <for-each var="i" in="range(0, 12)">
+        <row><cell>#{text}</cell><cell>#{text}</cell><cell>#{text}</cell></row>
+      </for-each>
+    </table>
+    <text>Last line</text>
+  </macro>
+
+  <!-- The tables of the issue 21 tests -->
+  <macro name="issue21-table">
+    <param name="box" />
+    <text>First line</text>
+    <table widths="25% *" grid="full" grid-style="1 red">
+      <for-each var="i" in="range(0, 25)">
+        <row>
+          <choose>
+            <when test="box"><cell><box padding="5">#{text}</box></cell></when>
+            <otherwise><cell padding="5">#{text}</cell></otherwise>
+          </choose>
+          <cell>
+            <table widths="30% 70%" grid="full" grid-style="1 green">
+              <for-each var="j" in="range(0, 4)">
+                <row><cell>Dummy</cell><cell>Dummy</cell></row>
+              </for-each>
+            </table>
+          </cell>
+        </row>
+      </for-each>
+    </table>
+    <text>Last line</text>
+  </macro>
+
+  <!-- The tables of the issue 30 test -->
+  <macro name="issue30-table">
+    <param name="splittable" />
+    <param name="text" />
+    <table widths="* * *" grid="full" grid-style="1 red">
+      <for-each var="i" in="range(0, 15)">
+        <row>
+          <cell><box splittable="#{splittable}">#{text}</box></cell>
+          <cell><text splittable="#{splittable}">Dummy</text></cell>
+          <cell><text splittable="#{splittable}">Dummy</text></cell>
+        </row>
+      </for-each>
+    </table>
+  </macro>
+
+  <choose>
+    <when test="test eq 'basic'">
+      <pageset size="A4">
+        <text>First dummy line</text>
+        <table widths="* * * *" header-rows="1" margin="40" grid="full" grid-style="1 pink">
+          <row fill-color="gray">
+            <cell><text style="th-yellow">ID</text></cell>
+            <cell><text style="th-yellow">Name</text></cell>
+            <cell h-align="center"><text style="th-yellow">Sum1</text></cell>
+            <cell h-align="right"><text style="th-yellow">Sum2</text></cell>
+          </row>
+          <row><cell colspan="2">Colspan 2a</cell><cell colspan="2"><text fill-color="yellow">Colspan 2b</text></cell></row>
+          <row><cell colspan="3">Colspan 3a</cell><cell><text fill-color="yellow">Colspan 1b</text></cell></row>
+          <row><cell>Colspan 1a</cell><cell colspan="3"><text fill-color="yellow">Colspan 3b</text></cell></row>
+          <row><cell colspan="4"><text fill-color="yellow">Colspan 4</text></cell></row>
+          <for-each var="i" in="range(0, 184)">
+            <row>
+              <cell><text padding="2" margin="5">#{i}</text></cell>
+              <cell>
+                <text padding="2" margin="5" color="#{i % 3 eq 0 ? 'red' : 'black'}">Name #{i}#{i eq 2 ? ' this is extra text for row 2 that makes this line longer' : ''}</text>
+              </cell>
+              <cell h-align="center"><text padding="2" margin="5">#{i * i}</text></cell>
+              <cell h-align="right"><text padding="2" margin="5">#{i + i}</text></cell>
+            </row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'variations'">
+      <pageset size="A4" margin="30" fill-color="magenta">
+        <table widths="* * * *" header-rows="1">
+          <row>
+            <for-each var="c" in="range(1, 5)">
+              <cell><text style="th" color="gray">Col #{c}</text></cell>
+            </for-each>
+          </row>
+          <!-- r: row variation, c: cell variation, e: element variation -->
+          <for-each var="r" in="range(0, 2)">
+            <for-each var="c" in="range(0, 3)">
+              <for-each var="e" in="range(0, 7)">
+                <for-each var="n" in="range(0, 3)">
+                  <row>
+                    <for-each var="col" in="range(0, 4)">
+                      <!-- The Java test sets the row fill colour after the cell fill colour, so it wins -->
+                      <cell fill-color="#{r eq 1 ? 'red' : c eq 1 or (c eq 2 and col eq 1) ? 'blue' : null}">
+                        <text fill-color="#{e eq 1 or e ge 3 ? 'white' : null}"
+                              border="#{e ge 2 ? '1' : null}"
+                              padding="#{e eq 4 or e eq 6 ? 2 : null}"
+                              margin="#{e ge 5 ? 5 : null}">Cell #{col + 1} @ #{r}/#{c}/#{e}</text>
+                      </cell>
+                    </for-each>
+                  </row>
+                </for-each>
+                <row><cell colspan="4"><spacer height="5" /></cell></row>
+              </for-each>
+            </for-each>
+          </for-each>
+        </table>
+      </pageset>
+    </when>
+
+    <when test="test eq 'grid-types'">
+      <pageset size="A4">
+        <for-each var="gridType" in="gridTypes">
+          <text>Following is a table with grid type #{gridType.name}</text>
+          <table widths="* * * *" header-rows="1" grid="#{gridType.id}" grid-style="3 pink">
+            <call macro="grid-header-row" columns="4" />
+            <call macro="grid-content-rows" columns="4" />
+          </table>
+          <text>Text after table</text>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'grid-types-partial'">
+      <pageset size="A4">
+        <for-each var="gridType" in="gridTypes">
+          <text>Following is a table with grid type #{gridType.name}</text>
+          <table widths="* * * * * * * *" header-rows="1" grid="#{gridType.id}" grid-style="3 pink" grid-range="1 -2 1 -2">
+            <call macro="grid-header-row" columns="8" />
+            <call macro="grid-content-rows" columns="8" />
+          </table>
+          <text>Text after table</text>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'grid-types-colspan'">
+      <pageset size="A4">
+        <for-each var="gridType" in="gridTypes">
+          <text>Following is a table with grid type #{gridType.name}</text>
+          <table widths="* * * *" header-rows="1" grid="#{gridType.id}" grid-style="3 pink">
+            <row><cell>10%</cell><cell>20%</cell><cell>30%</cell><cell>40%</cell></row>
+            <row>
+              <cell colspan="2"><call macro="colspan-table" grid="none" /></cell>
+              <cell colspan="2"><call macro="colspan-table" grid="none" /></cell>
+            </row>
+            <row>
+              <cell colspan="3"><call macro="colspan-table" grid="none" /></cell>
+              <cell><call macro="colspan-table" grid="none" /></cell>
+            </row>
+            <row>
+              <cell><call macro="colspan-table" grid="none" /></cell>
+              <cell colspan="3"><call macro="colspan-table" grid="none" /></cell>
+            </row>
+            <row><cell colspan="4"><call macro="colspan-table" grid="none" /></cell></row>
+          </table>
+          <text>Text after table</text>
+          <page-break />
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'nested'">
+      <pageset size="A4">
+        <text>First dummy line</text>
+        <table widths="10% 20% 30% 40%" grid="full" grid-style="1 black">
+          <row><cell>10%</cell><cell>20%</cell><cell>30%</cell><cell>40%</cell></row>
+          <row>
+            <cell colspan="2"><call macro="colspan-table" /></cell>
+            <cell colspan="2"><call macro="colspan-table" /></cell>
+          </row>
+          <row>
+            <cell colspan="3"><call macro="colspan-table" /></cell>
+            <cell><call macro="colspan-table" /></cell>
+          </row>
+          <row>
+            <cell><call macro="colspan-table" /></cell>
+            <cell colspan="3"><call macro="colspan-table" /></cell>
+          </row>
+          <row><cell colspan="4"><call macro="colspan-table" /></cell></row>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'many-rows'">
+      <pageset size="A4">
+        <text>First dummy line</text>
+        <table widths="10% 20% 30% 40%" grid="full" grid-style="1 blue">
+          <for-each var="i" in="range(0, 1000)">
+            <row height="auto" padding="4">
+              <for-each var="c" in="range(0, 4)">
+                <cell h-align="center">Col #{c}</cell>
+              </for-each>
+            </row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'cell-spawning-page'">
+      <pageset size="A4">
+        <text>First line</text>
+        <table widths="* * *" grid="full" grid-style="1 red">
+          <row><cell>#{text}</cell><cell /><cell>Short text</cell></row>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'cell-spawning-page2'">
+      <pageset size="A4">
+        <text>First line</text>
+        <table widths="* * *" grid="full" grid-style="1 red">
+          <for-each var="i" in="range(0, 12)">
+            <row><cell><text padding="2">#{text}</text></cell><cell /><cell>Short text</cell></row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'cell-spawning-page-inner-table'">
+      <pageset size="A4">
+        <text>First line</text>
+        <table widths="30% 70%" grid="full" grid-style="1 red">
+          <for-each var="i" in="range(0, 3)">
+            <row>
+              <cell>First column</cell>
+              <cell>
+                <table widths="70% 30%" grid="full" grid-style="1 blue">
+                  <for-each var="j" in="range(0, 20)">
+                    <row><cell><text padding="2">#{text}</text></cell><cell>Short text</cell></row>
+                  </for-each>
+                </table>
+              </cell>
+            </row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'colspan-right-align'">
+      <pageset size="A4">
+        <text>First line</text>
+        <table widths="10% 60% 15% 15%" header-rows="1" grid="full" grid-style="1 pink">
+          <row padding="2" fill-color="light-gray">
+            <cell>Header col 1</cell><cell>Header col 2</cell><cell>Header col 3</cell><cell>Header col 4</cell>
+          </row>
+          <for-each var="i" in="range(0, 12)">
+            <row padding="2"><cell>#{i}</cell><cell>#{longText}</cell><cell /><cell>Short text</cell></row>
+            <row padding="2"><cell colspan="4" h-align="right" text-align="right">#{mediumText}</cell></row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'different-width-types'">
+      <pageset size="A4">
+        <call macro="width-types-table" widths="100 * 25%" headers="#{['100f', 'star', '25%']}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'different-width-types-not-full-width'">
+      <pageset size="A4">
+        <call macro="width-types-table" widths="100 25% 25%" headers="#{['100f', '25%', '25%']}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'different-width-types-too-wide'">
+      <pageset size="A4">
+        <call macro="width-types-table" widths="100 50% 50%" headers="#{['100f', '50%', '50%']}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'table-with-images'">
+      <pageset size="A4">
+        <table widths="* * *" grid="full_no_border" grid-style="1 red">
+          <for-each var="i" in="range(0, 12)">
+            <let name="size" value="20 + i * 3" />
+            <row>
+              <cell>
+                <if test="i % 3 eq 0"><image src="classpath:images/test1.jpg" width="#{size}" height="#{size}" encoding="jpeg" /></if>
+              </cell>
+              <cell>
+                <if test="i % 3 eq 1">
+                  <hbox>
+                    <col width="#{size + 5}">
+                      <box><image src="classpath:images/test1.jpg" width="#{size}" height="#{size}" encoding="jpeg" /></box>
+                    </col>
+                    <col>This is a text</col>
+                  </hbox>
+                </if>
+              </cell>
+              <cell>
+                <if test="i % 3 eq 2"><image src="classpath:images/test1.jpg" width="#{size}" height="#{size}" encoding="jpeg" /></if>
+              </cell>
+            </row>
+          </for-each>
+        </table>
+      </pageset>
+    </when>
+
+    <when test="test eq 'column-width-star'">
+      <pageset size="A4">
+        <text>First line</text>
+        <table widths="* *" grid="full" grid-style="1 red">
+          <for-each var="i" in="range(0, 20)">
+            <row><cell>Dummy</cell><cell>This is a cell with a lot more text in it</cell></row>
+          </for-each>
+        </table>
+        <text>Last line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'issue21'">
+      <pageset size="A4">
+        <call macro="issue21-table" box="#{false}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'issue21a'">
+      <pageset size="A4">
+        <call macro="issue21-table" box="#{true}" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'issue30'">
+      <pageset size="A4">
+        <text>First line (not splittable)</text>
+        <call macro="issue30-table" splittable="false" text="#{text}" />
+        <text>In-Between line</text>
+        <call macro="issue30-table" splittable="true" text="#{text}" />
+        <text>Last line</text>
+      </pageset>
+    </when>
+  </choose>
+</document>

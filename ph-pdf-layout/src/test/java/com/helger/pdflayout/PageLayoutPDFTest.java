@@ -61,13 +61,11 @@ public final class PageLayoutPDFTest
     final PLPageSet aPS1 = new PLPageSet (PDRectangle.A4).setMargin (50, 30).setPadding (15);
     aPS1.setPageHeader (new PLText ("Das ist die Kopfzeile", r10).setBorderBottom (new BorderStyleSpec (PLColor.BLACK))
                                                                  .setHorzAlign (EHorzAlignment.CENTER));
-    aPS1.setPageFooter (new PLText ("Das ist die Fusszeile, Seite " +
-                                    EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                    " von " +
-                                    EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (),
-                                    r10).setReplacePlaceholder (true)
-                                        .setBorderTop (new BorderStyleSpec (PLColor.BLACK))
-                                        .setHorzAlign (EHorzAlignment.CENTER));
+    aPS1.setPageFooter (new PLText ("Das ist die Fusszeile, Seite ", r10).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                                         .addText (" von ")
+                                                                         .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                                         .setBorderTop (new BorderStyleSpec (PLColor.BLACK))
+                                                                         .setHorzAlign (EHorzAlignment.CENTER));
     aPS1.addElement (new PLText ("Zeile 1", r10));
     {
       final PLHBox aHBox = new PLHBox ();
@@ -151,18 +149,17 @@ public final class PageLayoutPDFTest
     });
     aPS3.setPageHeader (new PLText ("Das ist die Kopfzeile3", r10).setBorderBottom (new BorderStyleSpec (PLColor.BLACK))
                                                                   .setHorzAlign (EHorzAlignment.CENTER));
-    aPS3.setPageFooter (new PLText ("Das ist die Fusszeile3, Seite " +
-                                    EPLPlaceholder.PAGESET_PAGE_NUMBER.getVariable () +
-                                    " von " +
-                                    EPLPlaceholder.PAGESET_PAGE_COUNT.getVariable () +
-                                    " bzw. " +
-                                    EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                    " von " +
-                                    EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable () +
-                                    "; my value: ${pages-1}",
-                                    r10).setReplacePlaceholder (true)
-                                        .setBorderTop (new BorderStyleSpec (PLColor.BLACK))
-                                        .setHorzAlign (EHorzAlignment.CENTER));
+    aPS3.setPageFooter (new PLText ("Das ist die Fusszeile3, Seite ", r10).addPlaceholder (EPLPlaceholder.PAGESET_PAGE_NUMBER)
+                                                                          .addText (" von ")
+                                                                          .addPlaceholder (EPLPlaceholder.PAGESET_PAGE_COUNT)
+                                                                          .addText (" bzw. ")
+                                                                          .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                                          .addText (" von ")
+                                                                          .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                                          .addText ("; my value: ")
+                                                                          .addPlaceholder ("pages-1")
+                                                                          .setBorderTop (new BorderStyleSpec (PLColor.BLACK))
+                                                                          .setHorzAlign (EHorzAlignment.CENTER));
     aPS3.addElement (new PLText ("Zeile 1\n\nZeile 3", r10));
 
     final PageLayoutPDF aPageLayout = new PageLayoutPDF ();
@@ -206,15 +203,13 @@ public final class PageLayoutPDFTest
     aPS1.setPageHeader (new PLText ("Headline", r10).setBorder (new BorderStyleSpec (PLColor.BLACK))
                                                     .setPadding (4, 0)
                                                     .setHorzAlign (EHorzAlignment.CENTER));
-    aPS1.setPageFooter (new PLText ("Page " +
-                                    EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
-                                    " of " +
-                                    EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (),
-                                    r10).setReplacePlaceholder (true)
-                                        .setBorder (new BorderStyleSpec (PLColor.BLACK))
-                                        .setMarginTop (10)
-                                        .setPadding (4, 10)
-                                        .setHorzAlign (EHorzAlignment.RIGHT));
+    aPS1.setPageFooter (new PLText ("Page ", r10).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                 .addText (" of ")
+                                                 .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                 .setBorder (new BorderStyleSpec (PLColor.BLACK))
+                                                 .setMarginTop (10)
+                                                 .setPadding (4, 10)
+                                                 .setHorzAlign (EHorzAlignment.RIGHT));
     {
       final PLHBox h = new PLHBox ();
 

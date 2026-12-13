@@ -504,7 +504,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
    *        The 0-based column index.
    * @return The prepared size of the column including the outline of its element. Only available
    *         after preparation.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   protected final SizeSpec internalGetPreparedColumnSize (@Nonnegative final int nIndex)
@@ -518,7 +518,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
    *        The 0-based column index.
    * @return The prepared size of the element in the column, excluding its outline. Only available
    *         after preparation.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   protected final SizeSpec internalGetPreparedElementSize (@Nonnegative final int nIndex)
@@ -538,7 +538,7 @@ public abstract class AbstractPLHBox <IMPLTYPE extends AbstractPLHBox <IMPLTYPE>
    * @param aElementSizes
    *        The prepared size of each column element. One entry per column. May not be
    *        <code>null</code>.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   protected final void internalMarkAsPreparedWithColumnSizes (@NonNull final SizeSpec aPreparedSize,
                                                               @NonNull final SizeSpec [] aColumnSizes,

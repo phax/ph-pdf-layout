@@ -18,6 +18,7 @@ package com.helger.pdflayout.richtext.markup;
 
 import org.jspecify.annotations.NonNull;
 
+import com.helger.annotation.Nonempty;
 import com.helger.annotation.concurrent.Immutable;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.tostring.ToStringGenerator;
@@ -40,8 +41,43 @@ public sealed interface IPLMarkupToken permits
                                        IPLMarkupToken.NewLine,
                                        IPLMarkupToken.SoftBreak,
                                        IPLMarkupToken.AnnotationToggle,
-                                       IPLMarkupToken.MetricsToggle
+                                       IPLMarkupToken.MetricsToggle,
+                                       IPLMarkupToken.Placeholder
 {
+  /**
+   * A placeholder like the page number (the {@code {placeholder:name}} marker).
+   *
+   * @since 8.5.0
+   */
+  @Immutable
+  final class Placeholder implements IPLMarkupToken
+  {
+    private final String m_sName;
+
+    public Placeholder (@NonNull @Nonempty final String sName)
+    {
+      ValueEnforcer.notEmpty (sName, "Name");
+      m_sName = sName;
+    }
+
+    /**
+     * @return The name without <code>${</code> and <code>}</code>, e.g.
+     *         <code>total-page-count</code>.
+     */
+    @NonNull
+    @Nonempty
+    public String getName ()
+    {
+      return m_sName;
+    }
+
+    @Override
+    public String toString ()
+    {
+      return new ToStringGenerator (this).append ("Name", m_sName).getToString ();
+    }
+  }
+
   /** Plain text — the actual content. */
   @Immutable
   final class Text implements IPLMarkupToken

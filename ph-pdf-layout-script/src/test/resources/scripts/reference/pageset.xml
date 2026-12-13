@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLPageSetTest: the variable "test" selects the test case, "header" and "footer" are the repeated
+     header and footer texts and "lines" are 80 numbered lines. The placeholders are written in the script:
+     placeholders in values of expressions are not replaced. -->
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
+          leading-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 5 : null}"
+          trailing-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 10 : null}"
+          total-page-count="#{test eq 'placeholder-custom-total' ? 20 : null}">
+  <style id="body" border="1 blue" />
+  <style id="dummy" margin="3 0" />
+
+  <!-- The standard header, centred with a red border -->
+  <macro name="header">
+    <header><text border="1 red" text-align="center">#{header}#{header}last line of header</text></header>
+  </macro>
+
+  <!-- The standard footer, right aligned and pink -->
+  <macro name="footer">
+    <footer><text fill-color="pink" text-align="right">#{footer}#{footer}last line of footer</text></footer>
+  </macro>
+
+  <macro name="dummy-lines">
+    <param name="count" />
+    <for-each var="i" in="range(0, count)">
+      <text style="dummy">Dummy line #{i}</text>
+    </for-each>
+  </macro>
+
+  <choose>
+    <when test="test eq 'header'">
+      <pageset margin="100 50 30 20">
+        <header><box border="1 green"><text border="1 red">#{header}#{header}last line of header</text></box></header>
+        <text style="body">First body line</text>
+        <box border="1 pink"><text style="body">Second body line</text></box>
+      </pageset>
+    </when>
+
+    <when test="test eq 'header-aligned'">
+      <pageset margin="30">
+        <header><box h-align="right"><text fill-color="pink">#{header}#{header}last line of header</text></box></header>
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'header-table-aligned'">
+      <pageset margin="30">
+        <header>
+          <table widths="*">
+            <row><cell h-align="right"><text fill-color="pink">#{header}#{header}last line of header</text></cell></row>
+          </table>
+        </header>
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'footer'">
+      <pageset margin="30">
+        <footer><text border="1 red">#{footer}#{footer}last line of footer</text></footer>
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'footer-aligned'">
+      <pageset margin="30">
+        <call macro="footer" />
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'both'">
+      <pageset margin="30">
+        <call macro="header" />
+        <call macro="footer" />
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'both-styled'">
+      <pageset>
+        <header>
+          <text border="1 red" text-align="center" padding="5" margin="5" fill-color="yellow">#{header}#{header}last line of header</text>
+        </header>
+        <footer>
+          <text padding="5" margin="5" fill-color="pink" text-align="right">#{footer}#{footer}last line of footer</text>
+        </footer>
+        <text style="body">First body line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'placeholder' or test eq 'placeholder-custom-leading-trailing' or test eq 'placeholder-custom-total'">
+      <pageset margin="0">
+        <placeholder-value name="custom-var" value="ph-pdf-layout is cool :)" />
+        <header>
+          <box h-align="center" border="1 green">
+            <text fill-color="pink"><placeholder id="pageset-index"/> / <placeholder id="pageset-number"/> / <placeholder id="pageset-count"/> / <placeholder id="pageset-page-index"/> / <placeholder id="pageset-page-number"/> / <placeholder id="pageset-page-count"/> / <placeholder id="total-page-index"/> / <placeholder id="total-page-number"/> / <placeholder id="total-page-count"/> / <placeholder id="custom-var"/></text>
+          </box>
+        </header>
+        <text splittable="true">#{lines}</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'multiple-pages'">
+      <pageset margin="30">
+        <call macro="header" />
+        <call macro="footer" />
+        <for-each var="i" in="range(0, 80)">
+          <text>Line #{i}</text>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'fillcolor'">
+      <pageset margin="5" padding="5" border="5" fill-color="orange">
+        <header><text>#{header}#{header}last line of header</text></header>
+        <footer><text>#{footer}#{footer}last line of footer</text></footer>
+        <text>First body line in orange area</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-different'">
+      <pageset margin="30">
+        <first-page-header><box border="1 blue">First page header only</box></first-page-header>
+        <call macro="header" />
+        <first-page-footer><box border="1 blue">First page footer only</box></first-page-footer>
+        <call macro="footer" />
+        <call macro="dummy-lines" count="1000" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-different-header'">
+      <pageset margin="30">
+        <first-page-header><box border="1 blue">First page header only</box></first-page-header>
+        <call macro="header" />
+        <call macro="footer" />
+        <call macro="dummy-lines" count="1000" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-different-footer'">
+      <pageset margin="30">
+        <call macro="header" />
+        <first-page-footer><box border="1 blue">First page footer only</box></first-page-footer>
+        <call macro="footer" />
+        <call macro="dummy-lines" count="1000" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-none'">
+      <pageset margin="30">
+        <!-- Empty: no header and footer on the first page -->
+        <first-page-header />
+        <first-page-footer />
+        <call macro="header" />
+        <call macro="footer" />
+        <call macro="dummy-lines" count="1000" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-only'">
+      <pageset margin="30">
+        <first-page-header><box border="1 blue">First page header only</box></first-page-header>
+        <first-page-footer><box border="1 blue">First page footer only</box></first-page-footer>
+        <call macro="dummy-lines" count="1000" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-larger'">
+      <pageset margin="30">
+        <first-page-header><box border="1 blue">#{repeat('First page header. It is so exiciting. ', 30)}</box></first-page-header>
+        <header><box border="1 red">Regular page header. Boring.</box></header>
+        <first-page-footer><box border="1 blue">#{repeat('First page footer. It is so exiciting. ', 30)}</box></first-page-footer>
+        <footer><box border="1 red">Regular page footer. Boring.</box></footer>
+        <call macro="dummy-lines" count="200" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'firstpage-smaller'">
+      <pageset margin="30">
+        <first-page-header><box border="1 red">First page header. Boring.</box></first-page-header>
+        <header><box border="1 blue">#{repeat('Regular page header. It is so exiciting. ', 30)}</box></header>
+        <first-page-footer><box border="1 red">First page footer. Boring.</box></first-page-footer>
+        <footer><box border="1 blue">#{repeat('Regular page footer. It is so exiciting. ', 30)}</box></footer>
+        <call macro="dummy-lines" count="200" />
+      </pageset>
+    </when>
+  </choose>
+</document>
