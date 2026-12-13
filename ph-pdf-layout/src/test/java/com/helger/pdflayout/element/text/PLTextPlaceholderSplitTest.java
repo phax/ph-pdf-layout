@@ -19,6 +19,7 @@ package com.helger.pdflayout.element.text;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.File;
 
@@ -63,7 +64,30 @@ public final class PLTextPlaceholderSplitTest
     // Plain text is never a placeholder
     assertFalse (new PLText (LITERAL, FONT).hasPlaceholders ());
     // The internal markers are no valid text
-    assertEquals ("a�b", new PLText ("a﷐b", FONT).getText ());
+    assertEquals ("a\uFFFDb", new PLText ("a\uFDD0b", FONT).getText ());
+  }
+
+  @Test
+  public void testMaxPlaceholders ()
+  {
+    // The markers are the noncharacters U+FDD0 to U+FDEF - see the Javadoc of MAX_PLACEHOLDERS before
+    // changing this value
+    assertEquals ("MAX_PLACEHOLDERS must not be increased", 32, AbstractPLText.MAX_PLACEHOLDERS);
+
+    final PLText aText = new PLText ("", FONT);
+    for (int i = 0; i < AbstractPLText.MAX_PLACEHOLDERS; ++i)
+      aText.addPlaceholder ("p" + i);
+    // The same placeholder again is fine
+    aText.addPlaceholder ("p0");
+    try
+    {
+      aText.addPlaceholder ("one-too-many");
+      fail ();
+    }
+    catch (final IllegalStateException ex)
+    {
+      // expected
+    }
   }
 
   @Test

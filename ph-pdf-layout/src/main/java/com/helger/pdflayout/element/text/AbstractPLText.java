@@ -81,11 +81,38 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
    */
   @Deprecated (forRemoval = true, since = "8.5.0")
   public static final boolean DEFAULT_REPLACE_PLACEHOLDERS = false;
-  /** The maximum number of different placeholders in one text */
+  /**
+   * The maximum number of different placeholders in one text. The same placeholder can be used any
+   * number of times; only the number of different ones is limited.
+   * <p>
+   * <b>Do not increase this value.</b> Each different placeholder is stored in the internal text as
+   * one marker character from U+FDD0 on (<code>PLACEHOLDER_MARKER_FIRST</code>). The markers must be characters
+   * that never occur in real text, and the range U+FDD0 to U+FDEF is the only contiguous block of
+   * such Unicode noncharacters in the Basic Multilingual Plane - it has exactly 32 code points. The
+   * alternatives do not work:
+   * </p>
+   * <ul>
+   * <li>U+FDF0 and following are real characters (Arabic ligatures such as U+FDF2 and U+FDFD).
+   * They would be replaced by U+FFFD in every text and would turn into placeholders.</li>
+   * <li>The Private Use Area (U+E000 to U+F8FF) is used by icon fonts, whose characters would turn
+   * into placeholders.</li>
+   * <li>The other noncharacters (U+FFFE, U+FFFF and U+nFFFE/U+nFFFF of the supplementary planes)
+   * are not contiguous, and the supplementary ones need two <code>char</code>s (a surrogate pair):
+   * line wrapping could split them, and the index calculation from a single <code>char</code>
+   * would break.</li>
+   * </ul>
+   * <p>
+   * 32 different placeholders per text are far more than needed: there are only 9 predefined
+   * placeholders in {@link EPLPlaceholder}. If more are ever needed, the placeholders must be stored
+   * differently (e.g. as separate parts of the text), not with more marker characters.
+   * </p>
+   */
   public static final int MAX_PLACEHOLDERS = 32;
   /**
-   * The first code point that marks a placeholder in the internal text. The markers are Unicode
-   * noncharacters (U+FDD0 to U+FDEF), which never occur in real text.
+   * The first code point that marks a placeholder in the internal text: the first of the 32 Unicode
+   * noncharacters U+FDD0 to U+FDEF, which never occur in real text. Marker
+   * <code>PLACEHOLDER_MARKER_FIRST + n</code> stands for the n-th different placeholder of the text.
+   * See {@link #MAX_PLACEHOLDERS} for why the range cannot be extended.
    */
   private static final int PLACEHOLDER_MARKER_FIRST = 0xFDD0;
   public static final float DEFAULT_BORDER_RADIUS = 0f;
