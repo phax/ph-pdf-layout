@@ -1,0 +1,236 @@
+/*
+ * Copyright (C) 2026 Philip Helger (www.helger.com)
+ * philip[at]helger[dot]com
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.helger.pdflayout.script;
+
+import java.time.Clock;
+import java.util.Locale;
+import java.util.Map;
+
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import com.helger.annotation.Nonempty;
+import com.helger.annotation.concurrent.NotThreadSafe;
+import com.helger.base.enforce.ValueEnforcer;
+import com.helger.collection.commons.CommonsHashMap;
+import com.helger.collection.commons.ICommonsMap;
+import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.richtext.run.PLFontFamily;
+import com.helger.pdflayout.script.expr.IPLScriptFunction;
+import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
+import com.helger.pdflayout.spec.EHorzAlignment;
+import com.helger.pdflayout.spec.FontSpec;
+import com.helger.pdflayout.spec.PreloadFont;
+
+/**
+ * Evaluates {@link PLScript}s into {@link PageLayoutPDF} objects. The interpreter holds the
+ * configuration (font families, functions and the resource resolver) and can be reused for any
+ * number of evaluations, but it must not be modified while an evaluation is running.
+ *
+ * <pre>
+ * final PLScript aScript = PLScript.read (new ClassPathResource ("invoice.xml"));
+ * final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (aScript, Map.of ("invoice", aData));
+ * aPDF.renderTo (new File ("invoice.pdf"));
+ * </pre>
+ *
+ * @author Philip Helger
+ */
+@NotThreadSafe
+public class PLScriptInterpreter
+{
+  /** The default locale, if neither the interpreter nor the script define one */
+  public static final Locale DEFAULT_LOCALE = Locale.ROOT;
+
+  private final ICommonsMap <String, PLFontFamily> m_aFontFamilies = new CommonsHashMap <> ();
+  private final PLScriptFunctionRegistry m_aFunctions = PLScriptFunctionRegistry.createWithBuiltIns ();
+  private IPLScriptResourceResolver m_aResourceResolver = IPLScriptResourceResolver.createDefault (null);
+  private Locale m_aDefaultLocale = DEFAULT_LOCALE;
+  private Clock m_aClock = Clock.systemDefaultZone ();
+
+  public PLScriptInterpreter ()
+  {
+    m_aFontFamilies.put (PLScriptTextProps.DEFAULT_FONT_FAMILY, PLFontFamily.regular ());
+    m_aFontFamilies.put ("times", PLFontFamily.timesNewRoman ());
+    m_aFontFamilies.put ("courier", PLFontFamily.monospace ());
+    m_aFontFamilies.put ("symbol", PLFontFamily.ofSingle (PreloadFont.SYMBOL));
+    m_aFontFamilies.put ("zapf-dingbats", PLFontFamily.ofSingle (PreloadFont.ZAPF_DINGBATS));
+  }
+
+  /**
+   * Register a font family that can be referenced with the <code>font-family</code> attribute. An
+   * existing family with the same name is replaced.
+   *
+   * @param sName
+   *        The name used in scripts. May neither be <code>null</code> nor empty.
+   * @param aFontFamily
+   *        The font family. May not be <code>null</code>.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter registerFontFamily (@NonNull @Nonempty final String sName,
+                                                       @NonNull final PLFontFamily aFontFamily)
+  {
+    ValueEnforcer.notEmpty (sName, "Name");
+    ValueEnforcer.notNull (aFontFamily, "FontFamily");
+    m_aFontFamilies.put (sName, aFontFamily);
+    return this;
+  }
+
+  /**
+   * @param sName
+   *        The font family name. May be <code>null</code>.
+   * @return The font family or <code>null</code> if no family with this name is registered.
+   */
+  @Nullable
+  public final PLFontFamily getFontFamily (@Nullable final String sName)
+  {
+    return m_aFontFamilies.get (sName);
+  }
+
+  /**
+   * Register a function that can be called in script expressions. An existing function with the
+   * same name, including a built-in one, is replaced.
+   *
+   * @param sName
+   *        The function name. Must be a valid expression name.
+   * @param aFunction
+   *        The function. May not be <code>null</code>.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter registerFunction (@NonNull @Nonempty final String sName,
+                                                     @NonNull final IPLScriptFunction aFunction)
+  {
+    m_aFunctions.register (sName, aFunction);
+    return this;
+  }
+
+  @NonNull
+  final PLScriptFunctionRegistry getFunctionRegistry ()
+  {
+    return m_aFunctions;
+  }
+
+  /**
+   * @return The resolver for resources referenced from scripts, e.g. images. Never
+   *         <code>null</code>.
+   */
+  @NonNull
+  public final IPLScriptResourceResolver getResourceResolver ()
+  {
+    return m_aResourceResolver;
+  }
+
+  /**
+   * @param aResourceResolver
+   *        The resolver for resources referenced from scripts. May not be <code>null</code>.
+   * @return this for chaining
+   * @see IPLScriptResourceResolver#createDefault(java.io.File)
+   */
+  @NonNull
+  public final PLScriptInterpreter setResourceResolver (@NonNull final IPLScriptResourceResolver aResourceResolver)
+  {
+    ValueEnforcer.notNull (aResourceResolver, "ResourceResolver");
+    m_aResourceResolver = aResourceResolver;
+    return this;
+  }
+
+  /**
+   * @return The locale used for formatting numbers, dates and times if the script has no
+   *         <code>locale</code> attribute on <code>&lt;document&gt;</code>. Never
+   *         <code>null</code>. Default is {@link #DEFAULT_LOCALE}.
+   */
+  @NonNull
+  public final Locale getDefaultLocale ()
+  {
+    return m_aDefaultLocale;
+  }
+
+  /**
+   * @param aDefaultLocale
+   *        The locale used for formatting numbers, dates and times if the script has no
+   *        <code>locale</code> attribute on <code>&lt;document&gt;</code>. May not be
+   *        <code>null</code>.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setDefaultLocale (@NonNull final Locale aDefaultLocale)
+  {
+    ValueEnforcer.notNull (aDefaultLocale, "DefaultLocale");
+    m_aDefaultLocale = aDefaultLocale;
+    return this;
+  }
+
+  /**
+   * @return The clock for the script functions <code>now()</code> and <code>today()</code>. Its
+   *         zone is used to convert instants and local date times. Never <code>null</code>.
+   *         Default is the system clock in the system default zone.
+   */
+  @NonNull
+  public final Clock getClock ()
+  {
+    return m_aClock;
+  }
+
+  /**
+   * @param aClock
+   *        The clock for the script functions <code>now()</code> and <code>today()</code>. Its zone
+   *        is used to convert instants and local date times. May not be <code>null</code>. A fixed
+   *        clock makes the output reproducible.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setClock (@NonNull final Clock aClock)
+  {
+    ValueEnforcer.notNull (aClock, "Clock");
+    m_aClock = aClock;
+    return this;
+  }
+
+  @NonNull
+  final PLScriptTextProps getDefaultTextProps ()
+  {
+    return new PLScriptTextProps (m_aFontFamilies.get (PLScriptTextProps.DEFAULT_FONT_FAMILY),
+                                  false,
+                                  false,
+                                  PLScriptTextProps.DEFAULT_FONT_SIZE,
+                                  FontSpec.DEFAULT_COLOR,
+                                  1f,
+                                  EHorzAlignment.LEFT,
+                                  true);
+  }
+
+  /**
+   * Evaluate a script with the provided data.
+   *
+   * @param aScript
+   *        The script to evaluate. May not be <code>null</code>.
+   * @param aData
+   *        The input data: each entry becomes a global variable. Values may be <code>null</code>,
+   *        booleans, numbers, strings, lists, arrays and maps, nested to any depth. May be
+   *        <code>null</code>.
+   * @return The layout, ready to be rendered. Never <code>null</code>.
+   * @throws PLScriptException
+   *         on any error in the script or the data
+   */
+  @NonNull
+  public PageLayoutPDF createLayout (@NonNull final PLScript aScript, @Nullable final Map <String, ?> aData)
+  {
+    ValueEnforcer.notNull (aScript, "Script");
+    return new PLScriptEvaluator (aScript, this).evaluate (aData);
+  }
+}

@@ -1,0 +1,1616 @@
+/*
+ * Copyright (C) 2026 Philip Helger (www.helger.com)
+ * philip[at]helger[dot]com
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.helger.pdflayout.script;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.BitSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.IntFunction;
+import java.util.regex.Pattern;
+
+import javax.imageio.ImageIO;
+
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import com.helger.annotation.concurrent.NotThreadSafe;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
+import com.helger.base.io.streamprovider.ByteArrayInputStreamProvider;
+import com.helger.collection.commons.CommonsArrayList;
+import com.helger.collection.commons.CommonsLinkedHashMap;
+import com.helger.collection.commons.ICommonsList;
+import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.io.resource.IReadableResource;
+import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.base.AbstractPLBlockElement;
+import com.helger.pdflayout.base.AbstractPLElement;
+import com.helger.pdflayout.base.AbstractPLRenderableObject;
+import com.helger.pdflayout.base.IPLRenderableObject;
+import com.helger.pdflayout.base.PLColor;
+import com.helger.pdflayout.base.PLPageSet;
+import com.helger.pdflayout.element.box.PLBox;
+import com.helger.pdflayout.element.hbox.PLHBox;
+import com.helger.pdflayout.element.image.AbstractPLImage;
+import com.helger.pdflayout.element.image.EPLImageType;
+import com.helger.pdflayout.element.image.PLImage;
+import com.helger.pdflayout.element.image.PLStreamImage;
+import com.helger.pdflayout.element.link.PLAnchor;
+import com.helger.pdflayout.element.link.PLExternalLink;
+import com.helger.pdflayout.element.link.PLInternalLink;
+import com.helger.pdflayout.element.list.BulletPointCreatorConstant;
+import com.helger.pdflayout.element.list.BulletPointCreatorNumeric;
+import com.helger.pdflayout.element.list.BulletPointCreatorSymbol;
+import com.helger.pdflayout.element.list.IBulletPointCreator;
+import com.helger.pdflayout.element.list.PLBulletPointList;
+import com.helger.pdflayout.element.special.PLPageBreak;
+import com.helger.pdflayout.element.special.PLSpacerX;
+import com.helger.pdflayout.element.special.PLSpacerXY;
+import com.helger.pdflayout.element.special.PLSpacerY;
+import com.helger.pdflayout.element.table.EPLTableGridType;
+import com.helger.pdflayout.element.table.PLTable;
+import com.helger.pdflayout.element.table.PLTableCell;
+import com.helger.pdflayout.element.text.PLText;
+import com.helger.pdflayout.element.vbox.PLVBox;
+import com.helger.pdflayout.richtext.element.PLRichText;
+import com.helger.pdflayout.script.expr.PLRawMarkup;
+import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
+import com.helger.pdflayout.script.expr.PLScriptValues;
+import com.helger.pdflayout.script.expr.PLTemplate;
+import com.helger.pdflayout.spec.AbstractRectSpec;
+import com.helger.pdflayout.spec.BorderSpec;
+import com.helger.pdflayout.spec.BorderStyleSpec;
+import com.helger.pdflayout.spec.EHorzAlignment;
+import com.helger.pdflayout.spec.EVertAlignment;
+import com.helger.pdflayout.spec.HeightSpec;
+import com.helger.pdflayout.spec.MarginSpec;
+import com.helger.pdflayout.spec.PaddingSpec;
+import com.helger.pdflayout.spec.WidthSpec;
+import com.helger.pdflayout.watermark.EPLWatermarkPosition;
+import com.helger.pdflayout.watermark.PLTextWatermark;
+import com.helger.xml.microdom.IMicroAttribute;
+import com.helger.xml.microdom.IMicroElement;
+import com.helger.xml.microdom.IMicroNode;
+
+/**
+ * Evaluates one script with one set of input data into a {@link PageLayoutPDF}. A new instance is
+ * used for every evaluation.
+ *
+ * @author Philip Helger
+ */
+@NotThreadSafe
+final class PLScriptEvaluator
+{
+  /** Maximum nesting depth of macro calls */
+  static final int MAX_MACRO_DEPTH = 64;
+
+  private static final Pattern WHITESPACE = Pattern.compile ("\\s+");
+  private static final Pattern HORZ_WHITESPACE = Pattern.compile ("[ \\t\\x0B\\f]+");
+  private static final Pattern LINE_BREAK = Pattern.compile ("\\r\\n?");
+
+  /** Row attributes that are passed to all cells of a table row as defaults */
+  private static final ICommonsList <String> CELL_DEFAULT_ATTRS = new CommonsArrayList <> ("fill-color",
+                                                                                           "border",
+                                                                                           "border-top",
+                                                                                           "border-right",
+                                                                                           "border-bottom",
+                                                                                           "border-left",
+                                                                                           "padding",
+                                                                                           "padding-top",
+                                                                                           "padding-right",
+                                                                                           "padding-bottom",
+                                                                                           "padding-left",
+                                                                                           "margin",
+                                                                                           "margin-top",
+                                                                                           "margin-right",
+                                                                                           "margin-bottom",
+                                                                                           "margin-left",
+                                                                                           "h-align",
+                                                                                           "v-align");
+
+  /**
+   * Receives the non-control elements of one content position.
+   */
+  @FunctionalInterface
+  private interface IContentSink
+  {
+    void accept (@NonNull IMicroElement aElement, @NonNull PLScriptScope aScope, @NonNull PLScriptTextProps aProps);
+  }
+
+  private final PLScript m_aScript;
+  private final PLScriptInterpreter m_aInterpreter;
+  private PLScriptScope m_aGlobalScope;
+  private int m_nMacroDepth;
+
+  PLScriptEvaluator (@NonNull final PLScript aScript, @NonNull final PLScriptInterpreter aInterpreter)
+  {
+    m_aScript = aScript;
+    m_aInterpreter = aInterpreter;
+  }
+
+  @NonNull
+  private PLScriptAttributes _attrs (@NonNull final IMicroElement aElement,
+                                     @NonNull final PLScriptScope aScope,
+                                     @Nullable final Map <String, Object> aDefaults)
+  {
+    return new PLScriptAttributes (m_aScript, aElement, aScope, aDefaults);
+  }
+
+  @NonNull
+  private PLScriptTextProps _derive (@NonNull final PLScriptTextProps aProps, @NonNull final PLScriptAttributes aAttrs)
+  {
+    return aProps.getDerived (aAttrs, m_aInterpreter::getFontFamily);
+  }
+
+  private static void _checkControlAttrs (@NonNull final IMicroElement aElement, @NonNull final String... aAllowed)
+  {
+    for (final IMicroAttribute aAttr : PLScriptXML.getAllAttributes (aElement))
+    {
+      final String sName = aAttr.getAttributeName ();
+      if (aAttr.hasNamespaceURI () || sName.startsWith ("xmlns"))
+        continue;
+      boolean bFound = false;
+      for (final String sAllowed : aAllowed)
+        if (sAllowed.equals (sName))
+        {
+          bFound = true;
+          break;
+        }
+      if (!bFound)
+        throw new PLScriptException ("Unknown attribute '" +
+                                     sName +
+                                     "' on element <" +
+                                     PLScriptXML.getLocalName (aElement) +
+                                     ">");
+    }
+  }
+
+  @NonNull
+  private static String _getRequiredAttr (@NonNull final IMicroElement aElement, @NonNull final String sName)
+  {
+    final String ret = aElement.getAttributeValue (sName);
+    if (ret == null || ret.trim ().isEmpty ())
+      throw new PLScriptException ("The attribute '" + sName + "' is required");
+    return ret.trim ();
+  }
+
+  @Nullable
+  private Object _evalExpressionAttr (@NonNull final IMicroElement aElement,
+                                      @NonNull final String sName,
+                                      @NonNull final PLScriptScope aScope)
+  {
+    final String sSource = _getRequiredAttr (aElement, sName);
+    try
+    {
+      return m_aScript.getExpression (sSource).evaluate (aScope);
+    }
+    catch (final PLScriptException ex)
+    {
+      throw new PLScriptException ("Attribute '" + sName + "': " + ex.getDetailMessage (), ex);
+    }
+  }
+
+  private static <T extends AbstractPLRenderableObject <T>> void _applyRenderableAttrs (@NonNull final T aObj,
+                                                                                         @NonNull final PLScriptAttributes aAttrs)
+  {
+    final String sID = aAttrs.getString ("id");
+    if (sID != null)
+      aObj.setID (sID);
+    final String sAnchor = aAttrs.getString ("anchor");
+    if (sAnchor != null)
+      aObj.setAnchorName (sAnchor);
+    final String sAltText = aAttrs.getString ("alt-text");
+    if (sAltText != null)
+      aObj.setAlternateText (sAltText);
+  }
+
+  private static float @Nullable [] _getRect (@NonNull final PLScriptAttributes aAttrs,
+                                              @NonNull final String sPrefix,
+                                              @Nullable final AbstractRectSpec aCurrent)
+  {
+    final float [] aAll = aAttrs.getRect (sPrefix);
+    final Float aTop = aAttrs.getLength (sPrefix + "-top");
+    final Float aRight = aAttrs.getLength (sPrefix + "-right");
+    final Float aBottom = aAttrs.getLength (sPrefix + "-bottom");
+    final Float aLeft = aAttrs.getLength (sPrefix + "-left");
+    if (aAll == null && aTop == null && aRight == null && aBottom == null && aLeft == null)
+      return null;
+
+    final float [] ret;
+    if (aAll != null)
+      ret = aAll;
+    else
+      if (aCurrent != null)
+        ret = new float [] { aCurrent.getTop (), aCurrent.getRight (), aCurrent.getBottom (), aCurrent.getLeft () };
+      else
+        ret = new float [4];
+    if (aTop != null)
+      ret[0] = aTop.floatValue ();
+    if (aRight != null)
+      ret[1] = aRight.floatValue ();
+    if (aBottom != null)
+      ret[2] = aBottom.floatValue ();
+    if (aLeft != null)
+      ret[3] = aLeft.floatValue ();
+    return ret;
+  }
+
+  @Nullable
+  private static BorderSpec _getBorder (@NonNull final PLScriptAttributes aAttrs, @Nullable final BorderSpec aCurrent)
+  {
+    final BorderStyleSpec [] aAll = aAttrs.getBorderStyle ("border");
+    final BorderStyleSpec [] aTop = aAttrs.getBorderStyle ("border-top");
+    final BorderStyleSpec [] aRight = aAttrs.getBorderStyle ("border-right");
+    final BorderStyleSpec [] aBottom = aAttrs.getBorderStyle ("border-bottom");
+    final BorderStyleSpec [] aLeft = aAttrs.getBorderStyle ("border-left");
+    if (aAll == null && aTop == null && aRight == null && aBottom == null && aLeft == null)
+      return null;
+
+    BorderStyleSpec t = null;
+    BorderStyleSpec r = null;
+    BorderStyleSpec b = null;
+    BorderStyleSpec l = null;
+    if (aAll != null)
+    {
+      t = r = b = l = aAll[0];
+    }
+    else
+      if (aCurrent != null)
+      {
+        t = aCurrent.getTop ();
+        r = aCurrent.getRight ();
+        b = aCurrent.getBottom ();
+        l = aCurrent.getLeft ();
+      }
+    if (aTop != null)
+      t = aTop[0];
+    if (aRight != null)
+      r = aRight[0];
+    if (aBottom != null)
+      b = aBottom[0];
+    if (aLeft != null)
+      l = aLeft[0];
+    return new BorderSpec (t, r, b, l);
+  }
+
+  private static <T extends AbstractPLElement <T>> void _applyElementAttrs (@NonNull final T aElement,
+                                                                            @NonNull final PLScriptAttributes aAttrs)
+  {
+    final float [] aMargin = _getRect (aAttrs, "margin", aElement.getMargin ());
+    if (aMargin != null)
+      aElement.setMargin (new MarginSpec (aMargin[0], aMargin[1], aMargin[2], aMargin[3]));
+    final float [] aPadding = _getRect (aAttrs, "padding", aElement.getPadding ());
+    if (aPadding != null)
+      aElement.setPadding (new PaddingSpec (aPadding[0], aPadding[1], aPadding[2], aPadding[3]));
+    final BorderSpec aBorder = _getBorder (aAttrs, aElement.getBorder ());
+    if (aBorder != null)
+      aElement.setBorder (aBorder);
+    final PLColor aFillColor = aAttrs.getColor ("fill-color");
+    if (aFillColor != null)
+      aElement.setFillColor (aFillColor);
+    final Float aMinWidth = aAttrs.getLength ("min-width");
+    if (aMinWidth != null)
+      aElement.setMinWidth (aMinWidth.floatValue ());
+    final Float aMinHeight = aAttrs.getLength ("min-height");
+    if (aMinHeight != null)
+      aElement.setMinHeight (aMinHeight.floatValue ());
+    final Float aMaxWidth = aAttrs.getLength ("max-width");
+    if (aMaxWidth != null)
+      aElement.setMaxWidth (aMaxWidth.floatValue ());
+    final Float aMaxHeight = aAttrs.getLength ("max-height");
+    if (aMaxHeight != null)
+      aElement.setMaxHeight (aMaxHeight.floatValue ());
+    _applyRenderableAttrs (aElement, aAttrs);
+  }
+
+  private static <T extends AbstractPLBlockElement <T>> void _applyBlockAttrs (@NonNull final T aElement,
+                                                                               @NonNull final PLScriptAttributes aAttrs)
+  {
+    final EHorzAlignment eHorzAlign = aAttrs.getHorzAlignment ("h-align");
+    if (eHorzAlign != null)
+      aElement.setHorzAlign (eHorzAlign);
+    final EVertAlignment eVertAlign = aAttrs.getVertAlignment ("v-align");
+    if (eVertAlign != null)
+      aElement.setVertAlign (eVertAlign);
+    final Boolean aFullWidth = aAttrs.getBoolean ("full-width");
+    if (aFullWidth != null)
+      aElement.setFullWidth (aFullWidth.booleanValue ());
+    final Boolean aClip = aAttrs.getBoolean ("clip");
+    if (aClip != null)
+      aElement.setClipContent (aClip.booleanValue ());
+    _applyElementAttrs (aElement, aAttrs);
+  }
+
+  /**
+   * Escape a value so that the rich text markup parser shows it literally.
+   *
+   * @param sValue
+   *        The value to escape. May not be <code>null</code>.
+   * @return The escaped value. Never <code>null</code>.
+   */
+  @NonNull
+  static String escapeMarkup (@NonNull final String sValue)
+  {
+    final StringBuilder aSB = new StringBuilder (sValue.length () + 8);
+    final int nLen = sValue.length ();
+    for (int i = 0; i < nLen; ++i)
+    {
+      final char c = sValue.charAt (i);
+      switch (c)
+      {
+        case '\\':
+        case '*':
+        case '_':
+        case '`':
+        case '{':
+        case '}':
+          aSB.append ('\\').append (c);
+          break;
+        case '~':
+          // The strike through marker is "~~" and its escape is "\~~"
+          if (i + 1 < nLen && sValue.charAt (i + 1) == '~')
+          {
+            aSB.append ("\\~~");
+            i++;
+          }
+          else
+            aSB.append (c);
+          break;
+        default:
+          aSB.append (c);
+      }
+    }
+    return aSB.toString ();
+  }
+
+  private static boolean _isTrimmable (@NonNull final CharSequence aText,
+                                       @NonNull final BitSet aFromValue,
+                                       final int nIndex)
+  {
+    return aText.charAt (nIndex) <= ' ' && !aFromValue.get (nIndex);
+  }
+
+  /**
+   * Get the normalised text content of a <code>&lt;text&gt;</code> or
+   * <code>&lt;richtext&gt;</code> element (or the text shortcut of an item element). Only the
+   * literal parts are normalised: whitespace in values of expressions is kept.
+   */
+  @NonNull
+  private String _getTextContent (@NonNull final IMicroElement aElement,
+                                  @NonNull final PLScriptScope aScope,
+                                  final boolean bRichText)
+  {
+    final StringBuilder aSB = new StringBuilder ();
+    // The characters that come from values of expressions
+    final BitSet aFromValue = new BitSet ();
+    for (final IMicroNode aNode : PLScriptXML.getAllChildren (aElement))
+    {
+      final String sText = PLScriptXML.getTextValue (aNode);
+      if (sText != null)
+      {
+        final PLTemplate aTemplate = m_aScript.getTemplate (sText);
+        for (final PLTemplate.Part aPart : aTemplate.getAllParts ())
+          if (aPart.isLiteral ())
+          {
+            if (bRichText)
+              aSB.append (HORZ_WHITESPACE.matcher (LINE_BREAK.matcher (aPart.getLiteral ()).replaceAll ("\n"))
+                                         .replaceAll (" "));
+            else
+              aSB.append (WHITESPACE.matcher (aPart.getLiteral ()).replaceAll (" "));
+          }
+          else
+          {
+            final Object aValue;
+            try
+            {
+              aValue = aPart.getExpression ().evaluate (aScope);
+            }
+            catch (final PLScriptException ex)
+            {
+              throw new PLScriptException ("Text content: " + ex.getDetailMessage (), ex);
+            }
+            final int nStart = aSB.length ();
+            if (aValue instanceof final PLRawMarkup aRaw)
+              aSB.append (aRaw.getMarkup ());
+            else
+            {
+              final String sValue = PLScriptValues.getAsString (aValue);
+              aSB.append (bRichText ? escapeMarkup (sValue) : sValue);
+            }
+            aFromValue.set (nStart, aSB.length ());
+          }
+      }
+      else
+        if (aNode instanceof final IMicroElement aChild)
+        {
+          PLScriptXML.checkNamespace (aChild);
+          if (!"br".equals (PLScriptXML.getLocalName (aChild)))
+            throw new PLScriptException ("Only text and <br/> are allowed in <" +
+                                         PLScriptXML.getLocalName (aElement) +
+                                         ">, but found <" +
+                                         PLScriptXML.getLocalName (aChild) +
+                                         ">");
+          _checkControlAttrs (aChild);
+          aSB.append (bRichText ? "\\\n" : "\n");
+        }
+    }
+
+    // Trim the whole text, and then each line - but only the literal whitespace
+    int nStart = 0;
+    int nEnd = aSB.length ();
+    while (nStart < nEnd && _isTrimmable (aSB, aFromValue, nStart))
+      nStart++;
+    while (nEnd > nStart && _isTrimmable (aSB, aFromValue, nEnd - 1))
+      nEnd--;
+
+    final StringBuilder ret = new StringBuilder (nEnd - nStart);
+    int nLineStart = nStart;
+    for (int i = nStart; i <= nEnd; ++i)
+      if (i == nEnd || aSB.charAt (i) == '\n')
+      {
+        int nLS = nLineStart;
+        int nLE = i;
+        while (nLS < nLE && _isTrimmable (aSB, aFromValue, nLS))
+          nLS++;
+        while (nLE > nLS && _isTrimmable (aSB, aFromValue, nLE - 1))
+          nLE--;
+        ret.append (aSB, nLS, nLE);
+        if (i < nEnd)
+          ret.append ('\n');
+        nLineStart = i + 1;
+      }
+    return ret.toString ();
+  }
+
+  /**
+   * ph-pdf-layout aligns the lines of a text only relative to the widest line of that text. To
+   * place a centred or right aligned text within the available width, it is wrapped in a full width
+   * box with the same horizontal alignment - unless <code>align-to="text"</code> is used.
+   */
+  @NonNull
+  private static IPLRenderableObject <?> _alignInline (@NonNull final IPLRenderableObject <?> aText,
+                                                       @NonNull final PLScriptTextProps aProps)
+  {
+    final EHorzAlignment eTextAlign = aProps.getTextAlign ();
+    if (aProps.isAlignToAvailableWidth () && (eTextAlign == EHorzAlignment.CENTER || eTextAlign == EHorzAlignment.RIGHT))
+      return new PLBox (aText).setHorzAlign (eTextAlign).setFullWidth (true);
+    return aText;
+  }
+
+  @NonNull
+  private static PLText _createPlainText (@NonNull final String sText, @NonNull final PLScriptTextProps aProps)
+  {
+    return new PLText (sText, aProps.getFontSpec ()).setLineSpacing (aProps.getLineSpacing ())
+                                                    .setHorzAlign (aProps.getTextAlign ());
+  }
+
+  @NonNull
+  private static IPLRenderableObject <?> _createSimpleText (@NonNull final String sText,
+                                                            @NonNull final PLScriptTextProps aProps)
+  {
+    return _alignInline (_createPlainText (sText, aProps), aProps);
+  }
+
+  private void _evalChildren (@NonNull final IMicroElement aParent,
+                              @NonNull final PLScriptScope aScope,
+                              @NonNull final PLScriptTextProps aProps,
+                              @NonNull final IContentSink aSink,
+                              final boolean bMacroBody)
+  {
+    for (final IMicroNode aNode : PLScriptXML.getAllChildren (aParent))
+    {
+      if (aNode instanceof final IMicroElement aElement)
+      {
+        try
+        {
+          PLScriptXML.checkNamespace (aElement);
+          final String sName = PLScriptXML.getLocalName (aElement);
+          switch (sName)
+          {
+            case "let":
+              _checkControlAttrs (aElement, "name", "value");
+              aScope.define (_getRequiredAttr (aElement, "name"), _evalExpressionAttr (aElement, "value", aScope));
+              break;
+            case "for-each":
+              _evalForEach (aElement, aScope, aProps, aSink);
+              break;
+            case "if":
+              _checkControlAttrs (aElement, "test");
+              if (PLScriptValues.isTrue (_evalExpressionAttr (aElement, "test", aScope)))
+                _evalContent (aElement, aScope, aProps, aSink);
+              break;
+            case "choose":
+              _evalChoose (aElement, aScope, aProps, aSink);
+              break;
+            case "call":
+              _evalCall (aElement, aScope, aProps, aSink);
+              break;
+            case "slot":
+              _evalSlot (aElement, aScope, aProps, aSink);
+              break;
+            case PLScript.ELEMENT_PARAM:
+              if (!bMacroBody)
+                throw new PLScriptException ("<param> is only allowed directly inside <macro>");
+              break;
+            default:
+              aSink.accept (aElement, aScope, aProps);
+              break;
+          }
+        }
+        catch (final PLScriptException ex)
+        {
+          if (ex.hasElementPath ())
+            throw ex;
+          throw ex.getWithElementPath (PLScriptXML.getPath (aElement));
+        }
+        catch (final RuntimeException ex)
+        {
+          throw PLScriptException.createForElement (ex.getClass ().getSimpleName () + ": " + ex.getMessage (),
+                                                    PLScriptXML.getPath (aElement),
+                                                    ex);
+        }
+      }
+      else
+      {
+        final String sText = PLScriptXML.getTextValue (aNode);
+        if (sText != null && !sText.trim ().isEmpty ())
+          throw PLScriptException.createForElement ("Text is not allowed in <" +
+                                                    PLScriptXML.getLocalName (aParent) +
+                                                    "> - use <text>: '" +
+                                                    sText.trim () +
+                                                    "'",
+                                                    PLScriptXML.getPath (aParent),
+                                                    null);
+      }
+    }
+  }
+
+  /**
+   * Evaluate the children of an element in a new child scope, so that <code>&lt;let&gt;</code>
+   * only affects the following siblings.
+   */
+  private void _evalContent (@NonNull final IMicroElement aParent,
+                             @NonNull final PLScriptScope aScope,
+                             @NonNull final PLScriptTextProps aProps,
+                             @NonNull final IContentSink aSink)
+  {
+    _evalChildren (aParent, aScope.createChild (), aProps, aSink, false);
+  }
+
+  private void _evalForEach (@NonNull final IMicroElement aElement,
+                             @NonNull final PLScriptScope aScope,
+                             @NonNull final PLScriptTextProps aProps,
+                             @NonNull final IContentSink aSink)
+  {
+    _checkControlAttrs (aElement, "var", "in", "index", "status");
+    final String sVar = _getRequiredAttr (aElement, "var");
+    final String sIndex = aElement.getAttributeValue ("index");
+    final String sStatus = aElement.getAttributeValue ("status");
+    final ICommonsList <Object> aValues;
+    try
+    {
+      aValues = PLScriptValues.getIterationValues (_evalExpressionAttr (aElement, "in", aScope));
+    }
+    catch (final PLScriptException ex)
+    {
+      throw new PLScriptException ("<for-each>: " + ex.getDetailMessage (), ex);
+    }
+
+    final int nCount = aValues.size ();
+    for (int i = 0; i < nCount; ++i)
+    {
+      final PLScriptScope aLoopScope = aScope.createChild ();
+      aLoopScope.define (sVar, aValues.get (i));
+      if (sIndex != null)
+        aLoopScope.define (sIndex.trim (), BigDecimal.valueOf (i));
+      if (sStatus != null)
+      {
+        final ICommonsOrderedMap <String, Object> aStatus = new CommonsLinkedHashMap <> ();
+        aStatus.put ("index", BigDecimal.valueOf (i));
+        aStatus.put ("number", BigDecimal.valueOf (i + 1L));
+        aStatus.put ("count", BigDecimal.valueOf (nCount));
+        aStatus.put ("first", Boolean.valueOf (i == 0));
+        aStatus.put ("last", Boolean.valueOf (i == nCount - 1));
+        aLoopScope.define (sStatus.trim (), aStatus);
+      }
+      _evalChildren (aElement, aLoopScope, aProps, aSink, false);
+    }
+  }
+
+  private void _evalChoose (@NonNull final IMicroElement aElement,
+                            @NonNull final PLScriptScope aScope,
+                            @NonNull final PLScriptTextProps aProps,
+                            @NonNull final IContentSink aSink)
+  {
+    _checkControlAttrs (aElement);
+    if (PLScriptXML.hasNonWhitespaceText (aElement))
+      throw new PLScriptException ("Text is not allowed in <choose>");
+
+    boolean bOtherwiseSeen = false;
+    for (final IMicroElement aChild : aElement.getAllChildElements ())
+    {
+      PLScriptXML.checkNamespace (aChild);
+      final String sName = PLScriptXML.getLocalName (aChild);
+      if ("when".equals (sName))
+      {
+        if (bOtherwiseSeen)
+          throw new PLScriptException ("<when> must precede <otherwise>");
+        _checkControlAttrs (aChild, "test");
+        final boolean bMatch;
+        try
+        {
+          bMatch = PLScriptValues.isTrue (_evalExpressionAttr (aChild, "test", aScope));
+        }
+        catch (final PLScriptException ex)
+        {
+          throw ex.getWithElementPath (PLScriptXML.getPath (aChild));
+        }
+        if (bMatch)
+        {
+          _evalContent (aChild, aScope, aProps, aSink);
+          return;
+        }
+      }
+      else
+        if ("otherwise".equals (sName))
+        {
+          if (bOtherwiseSeen)
+            throw new PLScriptException ("Only one <otherwise> is allowed");
+          bOtherwiseSeen = true;
+          _checkControlAttrs (aChild);
+          _evalContent (aChild, aScope, aProps, aSink);
+          return;
+        }
+        else
+          throw new PLScriptException ("Only <when> and <otherwise> are allowed in <choose>, but found <" + sName + ">");
+    }
+  }
+
+  private void _evalCall (@NonNull final IMicroElement aElement,
+                          @NonNull final PLScriptScope aScope,
+                          @NonNull final PLScriptTextProps aProps,
+                          @NonNull final IContentSink aSink)
+  {
+    final String sMacroName = _getRequiredAttr (aElement, "macro");
+    final PLScript.Macro aMacro = m_aScript.getMacro (sMacroName);
+    if (aMacro == null)
+      throw new PLScriptException ("Unknown macro '" + sMacroName + "'");
+    if (m_nMacroDepth >= MAX_MACRO_DEPTH)
+      throw new PLScriptException ("Maximum macro nesting depth of " + MAX_MACRO_DEPTH + " exceeded");
+
+    // Macros only see the global variables and their parameters
+    final PLScriptScope aMacroScope = m_aGlobalScope.createChild ();
+    final ICommonsOrderedMap <String, PLScript.MacroParam> aParams = aMacro.getParams ();
+    for (final IMicroAttribute aAttr : PLScriptXML.getAllAttributes (aElement))
+    {
+      final String sName = aAttr.getAttributeName ();
+      if (aAttr.hasNamespaceURI () || sName.startsWith ("xmlns") || "macro".equals (sName))
+        continue;
+      if (!aParams.containsKey (sName))
+        throw new PLScriptException ("The macro '" + sMacroName + "' has no parameter '" + sName + "'");
+      try
+      {
+        aMacroScope.define (sName, m_aScript.getTemplate (aAttr.getAttributeValue ()).evaluate (aScope));
+      }
+      catch (final PLScriptException ex)
+      {
+        throw new PLScriptException ("Argument '" + sName + "': " + ex.getDetailMessage (), ex);
+      }
+    }
+    for (final PLScript.MacroParam aParam : aParams.values ())
+      if (!aMacroScope.isVariableDefined (aParam.getName ()))
+      {
+        if (aParam.getDefault () != null)
+        {
+          try
+          {
+            aMacroScope.define (aParam.getName (), m_aScript.getExpression (aParam.getDefault ()).evaluate (aMacroScope));
+          }
+          catch (final PLScriptException ex)
+          {
+            throw new PLScriptException ("Default of parameter '" + aParam.getName () + "': " + ex.getDetailMessage (),
+                                         ex);
+          }
+        }
+        else
+          if (aParam.isRequired ())
+            throw new PLScriptException ("The macro '" + sMacroName + "' requires the argument '" + aParam.getName () + "'");
+          else
+            aMacroScope.define (aParam.getName (), null);
+      }
+    aMacroScope.setSlot (aElement, aScope);
+
+    m_nMacroDepth++;
+    try
+    {
+      _evalChildren (aMacro.getElement (), aMacroScope.createChild (), aProps, aSink, true);
+    }
+    finally
+    {
+      m_nMacroDepth--;
+    }
+  }
+
+  private void _evalSlot (@NonNull final IMicroElement aElement,
+                          @NonNull final PLScriptScope aScope,
+                          @NonNull final PLScriptTextProps aProps,
+                          @NonNull final IContentSink aSink)
+  {
+    _checkControlAttrs (aElement);
+    final PLScriptScope aOwner = aScope.getSlotOwner ();
+    if (aOwner == null)
+      throw new PLScriptException ("<slot/> is only allowed inside a macro");
+    _evalContent (aOwner.getSlotElement (), aOwner.getSlotScope (), aProps, aSink);
+  }
+
+  /**
+   * Evaluate the content of an element that holds exactly one item: either text (a shortcut for
+   * <code>&lt;text&gt;</code>) or elements (stacked in a vbox if there are several).
+   *
+   * @return The item or <code>null</code> if there is no content.
+   */
+  @Nullable
+  private IPLRenderableObject <?> _evalItem (@NonNull final IMicroElement aElement,
+                                             @NonNull final PLScriptScope aScope,
+                                             @NonNull final PLScriptTextProps aProps)
+  {
+    final boolean bHasText = PLScriptXML.hasNonWhitespaceText (aElement);
+    final boolean bHasElements = aElement.getAllChildElements ().isNotEmpty ();
+    if (bHasText && bHasElements)
+      throw new PLScriptException ("Text and elements cannot be mixed in <" +
+                                   PLScriptXML.getLocalName (aElement) +
+                                   "> - wrap the text in <text>");
+    if (bHasText)
+      return _createSimpleText (_getTextContent (aElement, aScope, false), aProps);
+
+    final ICommonsList <IPLRenderableObject <?>> aItems = _evalRenderables (aElement, aScope, aProps);
+    if (aItems.isEmpty ())
+      return null;
+    if (aItems.size () == 1)
+      return aItems.getFirstOrNull ();
+    return new PLVBox (aItems).setFullWidth (true);
+  }
+
+  @NonNull
+  private ICommonsList <IPLRenderableObject <?>> _evalRenderables (@NonNull final IMicroElement aParent,
+                                                                   @NonNull final PLScriptScope aScope,
+                                                                   @NonNull final PLScriptTextProps aProps)
+  {
+    final ICommonsList <IPLRenderableObject <?>> ret = new CommonsArrayList <> ();
+    _evalContent (aParent, aScope, aProps, (e, s, p) -> ret.add (_createRenderable (e, s, p)));
+    return ret;
+  }
+
+  @NonNull
+  private IPLRenderableObject <?> _createText (@NonNull final IMicroElement aElement,
+                                               @NonNull final PLScriptScope aScope,
+                                               @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLText ret = _createPlainText (_getTextContent (aElement, aScope, false), aProps);
+    final Integer aMaxRows = aAttrs.getInt ("max-rows");
+    if (aMaxRows != null)
+      ret.setMaxRows (aMaxRows.intValue ());
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    final Boolean aReplacePlaceholder = aAttrs.getBoolean ("replace-placeholders");
+    if (aReplacePlaceholder != null)
+      ret.setReplacePlaceholder (aReplacePlaceholder.booleanValue ());
+    final Float aBorderRadius = aAttrs.getLength ("border-radius");
+    if (aBorderRadius != null)
+      ret.setBorderRadius (aBorderRadius.floatValue ());
+    _applyElementAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return _alignInline (ret, aProps);
+  }
+
+  @NonNull
+  private IPLRenderableObject <?> _createRichText (@NonNull final IMicroElement aElement,
+                                                   @NonNull final PLScriptScope aScope,
+                                                   @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLRichText ret = PLRichText.createFromMarkup (_getTextContent (aElement, aScope, true),
+                                                        aProps.getFontFamily (),
+                                                        aProps.getFontSize (),
+                                                        aProps.getColor ())
+                                     .setLineSpacing (aProps.getLineSpacing ())
+                                     .setHorzAlign (aProps.getTextAlign ());
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    final Boolean aReplacePlaceholder = aAttrs.getBoolean ("replace-placeholders");
+    if (aReplacePlaceholder != null)
+      ret.setReplacePlaceholder (aReplacePlaceholder.booleanValue ());
+    _applyElementAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return _alignInline (ret, aProps);
+  }
+
+  @NonNull
+  private PLBox _createBox (@NonNull final IMicroElement aElement,
+                            @NonNull final PLScriptScope aScope,
+                            @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLBox ret = new PLBox (_evalItem (aElement, aScope, aProps));
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    final Float aBorderRadius = aAttrs.getLength ("border-radius");
+    if (aBorderRadius != null)
+      ret.setBorderRadius (aBorderRadius.floatValue ());
+    _applyBlockAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLVBox _createVBox (@NonNull final IMicroElement aElement,
+                              @NonNull final PLScriptScope aScope,
+                              @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLVBox ret = new PLVBox ();
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      if ("row".equals (PLScriptXML.getLocalName (e)))
+      {
+        final PLScriptAttributes aRowAttrs = _attrs (e, s, null);
+        final PLScriptTextProps aRowProps = _derive (p, aRowAttrs);
+        final HeightSpec aHeight = aRowAttrs.getHeightSpec ("height");
+        aRowAttrs.checkAllOwnAttributesUsed ();
+        final IPLRenderableObject <?> aItem = _evalItem (e, s, aRowProps);
+        // An empty row is omitted
+        if (aItem != null)
+        {
+          if (aHeight != null)
+            ret.addRow (aItem, aHeight);
+          else
+            ret.addRow (aItem);
+        }
+      }
+      else
+        ret.addRow (_createRenderable (e, s, p));
+    });
+    final Integer aHeaderRows = aAttrs.getInt ("header-rows");
+    if (aHeaderRows != null)
+      ret.setHeaderRowCount (aHeaderRows.intValue ());
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    final Boolean aFullWidth = aAttrs.getBoolean ("full-width");
+    if (aFullWidth != null)
+      ret.setFullWidth (aFullWidth.booleanValue ());
+    _applyRenderableAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLHBox _createHBox (@NonNull final IMicroElement aElement,
+                              @NonNull final PLScriptScope aScope,
+                              @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLHBox ret = new PLHBox ();
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      if ("col".equals (PLScriptXML.getLocalName (e)))
+      {
+        final PLScriptAttributes aColAttrs = _attrs (e, s, null);
+        final PLScriptTextProps aColProps = _derive (p, aColAttrs);
+        final WidthSpec aWidth = aColAttrs.getWidthSpec ("width");
+        aColAttrs.checkAllOwnAttributesUsed ();
+        final IPLRenderableObject <?> aItem = _evalItem (e, s, aColProps);
+        // An empty column is a horizontal gap
+        ret.addColumn (aItem != null ? aItem : new PLSpacerX (), aWidth != null ? aWidth : WidthSpec.star ());
+      }
+      else
+        ret.addColumn (_createRenderable (e, s, p), WidthSpec.star ());
+    });
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    _applyRenderableAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLTableCell _createTableCell (@NonNull final IMicroElement aElement,
+                                        @NonNull final PLScriptScope aScope,
+                                        @NonNull final PLScriptTextProps aParentProps,
+                                        @NonNull final Map <String, Object> aCellDefaults)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, aCellDefaults);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final Integer aColSpan = aAttrs.getInt ("colspan");
+    if (aColSpan != null && aColSpan.intValue () < 1)
+      throw new PLScriptException ("The colspan must be >= 1");
+    final PLTableCell ret = new PLTableCell (_evalItem (aElement, aScope, aProps),
+                                             aColSpan != null ? aColSpan.intValue () : 1);
+    _applyBlockAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  private void _createTableRow (@NonNull final PLTable aTable,
+                                @NonNull final IMicroElement aElement,
+                                @NonNull final PLScriptScope aScope,
+                                @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final HeightSpec aHeight = aAttrs.getHeightSpec ("height");
+    final ICommonsOrderedMap <String, Object> aCellDefaults = aAttrs.getEvaluatedValues (CELL_DEFAULT_ATTRS);
+    aAttrs.checkAllOwnAttributesUsed ();
+
+    final ICommonsList <PLTableCell> aCells = new CommonsArrayList <> ();
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      if (!"cell".equals (PLScriptXML.getLocalName (e)))
+        throw new PLScriptException ("Only <cell> is allowed in a table <row>, but found <" +
+                                     PLScriptXML.getLocalName (e) +
+                                     ">");
+      aCells.add (_createTableCell (e, s, p, aCellDefaults));
+    });
+    if (aHeight != null)
+      aTable.addRow (aCells, aHeight);
+    else
+      aTable.addRow (aCells);
+  }
+
+  /**
+   * Parse the grid range "first-row last-row first-column last-column". All values are inclusive
+   * and 0-based; negative values count from the end (-1 is the last row or column).
+   */
+  private static int @NonNull [] _getGridRange (@NonNull final String sValue, final int nRows, final int nCols)
+  {
+    final String [] aParts = sValue.trim ().split ("\\s+");
+    if (aParts.length != 4)
+      throw new PLScriptException ("Attribute 'grid-range': four numbers are required, but found '" + sValue + "'");
+    final int [] ret = new int [4];
+    for (int i = 0; i < 4; ++i)
+    {
+      final int nCount = i < 2 ? nRows : nCols;
+      int nValue;
+      try
+      {
+        nValue = Integer.parseInt (aParts[i]);
+      }
+      catch (final NumberFormatException ex)
+      {
+        throw new PLScriptException ("Attribute 'grid-range': '" + aParts[i] + "' is no integer");
+      }
+      if (nValue < 0)
+        nValue += nCount;
+      if (nValue < 0 || nValue >= nCount)
+        throw new PLScriptException ("Attribute 'grid-range': the " +
+                                     (i < 2 ? "row" : "column") +
+                                     " index " +
+                                     aParts[i] +
+                                     " is out of range for " +
+                                     nCount +
+                                     (i < 2 ? " rows" : " columns"));
+      ret[i] = nValue;
+    }
+    if (ret[0] > ret[1] || ret[2] > ret[3])
+      throw new PLScriptException ("Attribute 'grid-range': the first index must not be greater than the last index in '" +
+                                   sValue +
+                                   "'");
+    return ret;
+  }
+
+  @NonNull
+  private PLTable _createTable (@NonNull final IMicroElement aElement,
+                                @NonNull final PLScriptScope aScope,
+                                @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final String sWidths = aAttrs.getRequiredString ("widths");
+    final ICommonsList <WidthSpec> aWidths;
+    try
+    {
+      aWidths = PLScriptValueParser.parseWidthSpecs (sWidths);
+    }
+    catch (final PLScriptException ex)
+    {
+      throw new PLScriptException ("Attribute 'widths': " + ex.getDetailMessage (), ex);
+    }
+    final PLTable ret = new PLTable (aWidths);
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      if (!"row".equals (PLScriptXML.getLocalName (e)))
+        throw new PLScriptException ("Only <row> is allowed in <table>, but found <" + PLScriptXML.getLocalName (e) + ">");
+      _createTableRow (ret, e, s, p);
+    });
+
+    final Integer aHeaderRows = aAttrs.getInt ("header-rows");
+    if (aHeaderRows != null)
+      ret.setHeaderRowCount (aHeaderRows.intValue ());
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    final float [] aMargin = _getRect (aAttrs, "margin", ret.getMargin ());
+    if (aMargin != null)
+      ret.setMargin (new MarginSpec (aMargin[0], aMargin[1], aMargin[2], aMargin[3]));
+
+    final String sGrid = aAttrs.getString ("grid");
+    final BorderStyleSpec [] aGridStyle = aAttrs.getBorderStyle ("grid-style");
+    final String sGridRange = aAttrs.getString ("grid-range");
+    if (sGrid != null)
+    {
+      final EPLTableGridType eGrid = EPLTableGridType.getFromIDOrNull (sGrid.trim ());
+      if (eGrid == null)
+        throw new PLScriptException ("Attribute 'grid': unknown grid type '" + sGrid + "'");
+      final BorderStyleSpec aBSS = aGridStyle != null && aGridStyle[0] != null ? aGridStyle[0] : new BorderStyleSpec ();
+      if (ret.getRowCount () > 0)
+      {
+        if (sGridRange != null)
+        {
+          final int [] aRange = _getGridRange (sGridRange, ret.getRowCount (), ret.getColumnCount ());
+          eGrid.applyGridToTable (ret, aRange[0], aRange[1], aRange[2], aRange[3], aBSS);
+        }
+        else
+          eGrid.applyGridToTable (ret, aBSS);
+      }
+    }
+    else
+      if (aGridStyle != null || sGridRange != null)
+        throw new PLScriptException ("The attributes 'grid-style' and 'grid-range' require the attribute 'grid'");
+    _applyRenderableAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLBulletPointList _createList (@NonNull final IMicroElement aElement,
+                                         @NonNull final PLScriptScope aScope,
+                                         @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final String sType = aAttrs.getString ("type");
+    final int nType = sType == null ? 0 : aAttrs.getChoice ("type",
+                                                            sType,
+                                                            "bullet",
+                                                            "decimal",
+                                                            "lower-alpha",
+                                                            "upper-alpha",
+                                                            "text",
+                                                            "circle");
+    final boolean bSymbol = nType == 0 || nType == 5;
+    final String sMarker = aAttrs.getString ("marker");
+    if (nType == 4 && sMarker == null)
+      throw new PLScriptException ("The list type 'text' requires the attribute 'marker'");
+    if (nType != 4 && sMarker != null)
+      throw new PLScriptException ("The attribute 'marker' requires the list type 'text'");
+
+    // The markers of the items, null for items without an own marker
+    final ICommonsList <String> aItemMarkers = new CommonsArrayList <> ();
+    final IntFunction <String> aFormatter;
+    switch (nType)
+    {
+      case 1:
+        aFormatter = n -> Integer.toString (n + 1) + ".";
+        break;
+      case 2:
+        aFormatter = n -> PLScriptFunctionRegistry.getAlphaIndex (n) + ".";
+        break;
+      case 3:
+        aFormatter = n -> PLScriptFunctionRegistry.getAlphaIndex (n).toUpperCase (Locale.ROOT) + ".";
+        break;
+      case 4:
+        aFormatter = n -> sMarker;
+        break;
+      default:
+        aFormatter = null;
+        break;
+    }
+
+    final ICommonsList <IPLRenderableObject <?>> aItems = new CommonsArrayList <> ();
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      if (!"item".equals (PLScriptXML.getLocalName (e)))
+        throw new PLScriptException ("Only <item> is allowed in <list>, but found <" + PLScriptXML.getLocalName (e) + ">");
+      final PLScriptAttributes aItemAttrs = _attrs (e, s, null);
+      final PLScriptTextProps aItemProps = _derive (p, aItemAttrs);
+      final String sItemMarker = aItemAttrs.getString ("marker");
+      if (sItemMarker != null && bSymbol)
+        throw new PLScriptException ("The attribute 'marker' of an <item> is not allowed in a list of the type '" +
+                                     (nType == 0 ? "bullet" : "circle") +
+                                     "'");
+      aItemMarkers.add (sItemMarker);
+      aItemAttrs.checkAllOwnAttributesUsed ();
+      final IPLRenderableObject <?> aItem = _evalItem (e, s, aItemProps);
+      aItems.add (aItem != null ? aItem : new PLSpacerX ());
+    });
+
+    final IBulletPointCreator aCreator;
+    if (nType == 0)
+      aCreator = BulletPointCreatorSymbol.createFilledDot (aProps.getFontSize ());
+    else
+      if (nType == 5)
+        aCreator = BulletPointCreatorSymbol.createEmptyDot (aProps.getFontSize ());
+      else
+        if (aItemMarkers.containsAny (Objects::nonNull))
+        {
+          // At least one item has its own marker
+          aCreator = new BulletPointCreatorNumeric (n -> {
+            final String sItemMarker = aItemMarkers.getAtIndex (n);
+            return sItemMarker != null ? sItemMarker : aFormatter.apply (n);
+          }, aProps.getFontSpec ());
+        }
+        else
+          if (nType == 4)
+            aCreator = new BulletPointCreatorConstant (sMarker, aProps.getFontSpec ());
+          else
+            aCreator = new BulletPointCreatorNumeric (aFormatter, aProps.getFontSpec ());
+    final WidthSpec aMarkerWidth = aAttrs.getWidthSpec ("marker-width");
+    final PLBulletPointList ret = new PLBulletPointList (aMarkerWidth != null ? aMarkerWidth : WidthSpec.abs (15),
+                                                         aCreator);
+    for (final IPLRenderableObject <?> aItem : aItems)
+      ret.addBulletPoint (aItem);
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    _applyRenderableAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  private static boolean _isJpeg (final byte @NonNull [] aBytes)
+  {
+    return aBytes.length > 3 && (aBytes[0] & 0xff) == 0xff && (aBytes[1] & 0xff) == 0xd8 && (aBytes[2] & 0xff) == 0xff;
+  }
+
+  @NonNull
+  private static <T extends AbstractPLImage <T>> T _finishImage (@NonNull final T aImage,
+                                                                @NonNull final PLScriptAttributes aAttrs)
+  {
+    _applyElementAttrs (aImage, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return aImage;
+  }
+
+  @NonNull
+  private AbstractPLImage <?> _createImage (@NonNull final IMicroElement aElement,
+                                           @NonNull final PLScriptScope aScope,
+                                           @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    _derive (aParentProps, aAttrs);
+    final String sSrc = aAttrs.getRequiredString ("src");
+    final IReadableResource aRes = m_aInterpreter.getResourceResolver ().getResource (sSrc);
+    if (aRes == null || !aRes.exists ())
+      throw new PLScriptException ("The image '" + sSrc + "' was not found");
+    final byte [] aBytes;
+    try (final InputStream aIS = aRes.getInputStream ())
+    {
+      if (aIS == null)
+        throw new PLScriptException ("The image '" + sSrc + "' cannot be opened");
+      aBytes = aIS.readAllBytes ();
+    }
+    catch (final IOException ex)
+    {
+      throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+    }
+    final BufferedImage aImage;
+    try
+    {
+      aImage = ImageIO.read (new NonBlockingByteArrayInputStream (aBytes));
+    }
+    catch (final IOException ex)
+    {
+      throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+    }
+    if (aImage == null)
+      throw new PLScriptException ("The image format of '" + sSrc + "' is not supported");
+
+    final boolean bJpeg = _isJpeg (aBytes);
+    final String sEncoding = aAttrs.getString ("encoding");
+    final int nEncoding = sEncoding == null ? bJpeg ? 0 : 2 : aAttrs.getChoice ("encoding",
+                                                                                sEncoding,
+                                                                                "original",
+                                                                                "jpeg",
+                                                                                "lossless");
+    if (nEncoding == 0 && !bJpeg)
+      throw new PLScriptException ("The encoding 'original' is only supported for JPEG images, but '" +
+                                   sSrc +
+                                   "' is no JPEG image");
+
+    final Float aWidth = aAttrs.getLength ("width");
+    final Float aHeight = aAttrs.getLength ("height");
+    final float fWidth;
+    final float fHeight;
+    if (aWidth != null && aHeight != null)
+    {
+      fWidth = aWidth.floatValue ();
+      fHeight = aHeight.floatValue ();
+    }
+    else
+      if (aWidth != null)
+      {
+        fWidth = aWidth.floatValue ();
+        fHeight = fWidth * aImage.getHeight () / aImage.getWidth ();
+      }
+      else
+        if (aHeight != null)
+        {
+          fHeight = aHeight.floatValue ();
+          fWidth = fHeight * aImage.getWidth () / aImage.getHeight ();
+        }
+        else
+        {
+          fWidth = aImage.getWidth ();
+          fHeight = aImage.getHeight ();
+        }
+
+    if (nEncoding == 0)
+    {
+      // Embed the JPEG bytes as they are
+      return _finishImage (new PLStreamImage (new ByteArrayInputStreamProvider (aBytes), fWidth, fHeight).setImageType (EPLImageType.JPEG),
+                           aAttrs);
+    }
+    return _finishImage (new PLImage (aImage, fWidth, fHeight).setImageType (nEncoding == 1 ? EPLImageType.JPEG
+                                                                                             : EPLImageType.LOSSLESS),
+                         aAttrs);
+  }
+
+  @NonNull
+  private PLExternalLink _createLink (@NonNull final IMicroElement aElement,
+                                      @NonNull final PLScriptScope aScope,
+                                      @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final String sHref = aAttrs.getRequiredString ("href");
+    final IPLRenderableObject <?> aItem = _evalItem (aElement, aScope, aProps);
+    if (aItem == null)
+      throw new PLScriptException ("A <link> requires content");
+    final PLExternalLink ret = new PLExternalLink (aItem).setURI (sHref);
+    _applyElementAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLInternalLink _createInternalLink (@NonNull final IMicroElement aElement,
+                                              @NonNull final PLScriptScope aScope,
+                                              @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final String sTarget = aAttrs.getRequiredString ("target");
+    final IPLRenderableObject <?> aItem = _evalItem (aElement, aScope, aProps);
+    if (aItem == null)
+      throw new PLScriptException ("An <internal-link> requires content");
+    final PLInternalLink ret = new PLInternalLink (aItem).setTargetAnchorName (sTarget);
+    _applyElementAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private PLAnchor _createAnchor (@NonNull final IMicroElement aElement,
+                                  @NonNull final PLScriptScope aScope,
+                                  @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    _derive (aParentProps, aAttrs);
+    final PLAnchor ret = new PLAnchor (aAttrs.getRequiredString ("name"));
+    final String sID = aAttrs.getString ("id");
+    if (sID != null)
+      ret.setID (sID);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  @NonNull
+  private IPLRenderableObject <?> _createSpacer (@NonNull final IMicroElement aElement,
+                                                 @NonNull final PLScriptScope aScope,
+                                                 @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    _derive (aParentProps, aAttrs);
+    final Float aWidth = aAttrs.getLength ("width");
+    final Float aHeight = aAttrs.getLength ("height");
+    aAttrs.checkAllOwnAttributesUsed ();
+    if (aWidth != null && aHeight != null)
+      return new PLSpacerXY (aWidth.floatValue (), aHeight.floatValue ());
+    if (aWidth != null)
+      return new PLSpacerX (aWidth.floatValue ());
+    if (aHeight != null)
+      return new PLSpacerY (aHeight.floatValue ());
+    throw new PLScriptException ("A <spacer> requires the attribute 'width' or 'height'");
+  }
+
+  @NonNull
+  private IPLRenderableObject <?> _createRenderable (@NonNull final IMicroElement aElement,
+                                                     @NonNull final PLScriptScope aScope,
+                                                     @NonNull final PLScriptTextProps aProps)
+  {
+    final String sName = PLScriptXML.getLocalName (aElement);
+    switch (sName)
+    {
+      case "text":
+        return _createText (aElement, aScope, aProps);
+      case "richtext":
+        return _createRichText (aElement, aScope, aProps);
+      case "box":
+        return _createBox (aElement, aScope, aProps);
+      case "vbox":
+        return _createVBox (aElement, aScope, aProps);
+      case "hbox":
+        return _createHBox (aElement, aScope, aProps);
+      case "table":
+        return _createTable (aElement, aScope, aProps);
+      case "list":
+        return _createList (aElement, aScope, aProps);
+      case "image":
+        return _createImage (aElement, aScope, aProps);
+      case "link":
+        return _createLink (aElement, aScope, aProps);
+      case "internal-link":
+        return _createInternalLink (aElement, aScope, aProps);
+      case "anchor":
+        return _createAnchor (aElement, aScope, aProps);
+      case "spacer":
+        return _createSpacer (aElement, aScope, aProps);
+      case "page-break":
+        throw new PLScriptException ("<page-break> is only allowed directly in a <pageset>");
+      default:
+        throw new PLScriptException ("Unknown or misplaced element <" + sName + ">");
+    }
+  }
+
+  @NonNull
+  private PLPageSet _createPageSet (@NonNull final IMicroElement aElement,
+                                    @NonNull final PLScriptScope aScope,
+                                    @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+
+    final Float aWidth = aAttrs.getLength ("width");
+    final Float aHeight = aAttrs.getLength ("height");
+    final String sSize = aAttrs.getString ("size");
+    final String sOrientation = aAttrs.getString ("orientation");
+    final PLPageSet ret;
+    if (aWidth != null || aHeight != null)
+    {
+      if (aWidth == null || aHeight == null)
+        throw new PLScriptException ("A custom page size requires both 'width' and 'height'");
+      if (sSize != null || sOrientation != null)
+        throw new PLScriptException ("'width' and 'height' cannot be combined with 'size' or 'orientation'");
+      ret = new PLPageSet (aWidth.floatValue (), aHeight.floatValue ());
+    }
+    else
+    {
+      final PDRectangle aRect;
+      try
+      {
+        aRect = sSize != null ? PLScriptValueParser.parsePageSize (sSize) : PDRectangle.A4;
+      }
+      catch (final PLScriptException ex)
+      {
+        throw new PLScriptException ("Attribute 'size': " + ex.getDetailMessage (), ex);
+      }
+      final boolean bLandscape = sOrientation != null &&
+                                 aAttrs.getChoice ("orientation", sOrientation, "portrait", "landscape") == 1;
+      ret = bLandscape ? new PLPageSet (aRect.getHeight (), aRect.getWidth ()) : new PLPageSet (aRect);
+    }
+
+    final float [] aMargin = _getRect (aAttrs, "margin", null);
+    if (aMargin != null)
+      ret.setMargin (new MarginSpec (aMargin[0], aMargin[1], aMargin[2], aMargin[3]));
+    final float [] aPadding = _getRect (aAttrs, "padding", null);
+    if (aPadding != null)
+      ret.setPadding (new PaddingSpec (aPadding[0], aPadding[1], aPadding[2], aPadding[3]));
+    final BorderSpec aBorder = _getBorder (aAttrs, null);
+    if (aBorder != null)
+      ret.setBorder (aBorder);
+    final PLColor aFillColor = aAttrs.getColor ("fill-color");
+    if (aFillColor != null)
+      ret.setFillColor (aFillColor);
+    aAttrs.checkAllOwnAttributesUsed ();
+
+    _evalContent (aElement, aScope, aProps, (e, s, p) -> {
+      final String sName = PLScriptXML.getLocalName (e);
+      switch (sName)
+      {
+        case "header":
+        case "footer":
+        case "first-page-header":
+        case "first-page-footer":
+        {
+          final PLScriptAttributes aItemAttrs = _attrs (e, s, null);
+          final PLScriptTextProps aItemProps = _derive (p, aItemAttrs);
+          aItemAttrs.checkAllOwnAttributesUsed ();
+          final IPLRenderableObject <?> aItem = _evalItem (e, s, aItemProps);
+          if (aItem != null)
+            switch (sName)
+            {
+              case "header":
+                ret.setPageHeader (aItem);
+                break;
+              case "footer":
+                ret.setPageFooter (aItem);
+                break;
+              case "first-page-header":
+                ret.setDifferentFirstPageHeader (true);
+                ret.setFirstPageHeader (aItem);
+                break;
+              default:
+                ret.setDifferentFirstPageFooter (true);
+                ret.setFirstPageFooter (aItem);
+                break;
+            }
+          break;
+        }
+        case "page-break":
+        {
+          final PLScriptAttributes aBreakAttrs = _attrs (e, s, null);
+          final Boolean aForce = aBreakAttrs.getBoolean ("force");
+          aBreakAttrs.checkAllOwnAttributesUsed ();
+          ret.addElement (new PLPageBreak (aForce != null && aForce.booleanValue ()));
+          break;
+        }
+        default:
+          ret.addElement (_createRenderable (e, s, p));
+          break;
+      }
+    });
+    return ret;
+  }
+
+  @NonNull
+  private PLTextWatermark _createWatermark (@NonNull final IMicroElement aElement,
+                                            @NonNull final PLScriptScope aScope,
+                                            @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    // Only the font itself is inherited - size and colour have watermark specific defaults
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLTextWatermark ret = new PLTextWatermark (aAttrs.getRequiredString ("text"), aProps.getPreloadFont ());
+    final Float aFontSize = aAttrs.getLength (PLScriptTextProps.ATTR_FONT_SIZE);
+    if (aFontSize != null)
+      ret.setFontSize (aFontSize.floatValue ());
+    final PLColor aColor = aAttrs.getColor (PLScriptTextProps.ATTR_COLOR);
+    if (aColor != null)
+      ret.setColor (aColor);
+    final Float aOpacity = aAttrs.getFloat ("opacity");
+    if (aOpacity != null)
+    {
+      if (aOpacity.floatValue () < 0 || aOpacity.floatValue () > 1)
+        throw new PLScriptException ("Attribute 'opacity': the value must be between 0 and 1");
+      ret.setOpacity (aOpacity.floatValue ());
+    }
+    final Float aRotation = aAttrs.getFloat ("rotation");
+    if (aRotation != null)
+      ret.setRotation (aRotation.floatValue ());
+    final String sPosition = aAttrs.getString ("position");
+    if (sPosition != null)
+    {
+      final EPLWatermarkPosition [] aPositions = { EPLWatermarkPosition.CENTER,
+                                                   EPLWatermarkPosition.TOP,
+                                                   EPLWatermarkPosition.BOTTOM,
+                                                   EPLWatermarkPosition.BOTTOM_RIGHT };
+      ret.setPosition (aPositions[aAttrs.getChoice ("position", sPosition, "center", "top", "bottom", "bottom-right")]);
+    }
+    final Float aEdgeDistance = aAttrs.getLength ("edge-distance");
+    if (aEdgeDistance != null)
+      ret.setEdgeDistance (aEdgeDistance.floatValue ());
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  /**
+   * Evaluate the script.
+   *
+   * @param aData
+   *        The input data. Each entry is a global variable. May be <code>null</code>.
+   * @return The created layout. Never <code>null</code>.
+   */
+  @NonNull
+  PageLayoutPDF evaluate (@Nullable final Map <String, ?> aData)
+  {
+    m_aGlobalScope = PLScriptScope.createRoot (m_aInterpreter.getFunctionRegistry (),
+                                               m_aInterpreter.getDefaultLocale (),
+                                               m_aInterpreter.getClock ());
+    if (aData != null)
+      aData.forEach (m_aGlobalScope::define);
+
+    final IMicroElement aRoot = m_aScript.getRootElement ();
+    final PageLayoutPDF ret = new PageLayoutPDF ();
+    final PLScriptTextProps aProps;
+    try
+    {
+      final PLScriptAttributes aAttrs = _attrs (aRoot, m_aGlobalScope, null);
+      // The locale first, as all other attributes may format values
+      final String sLocale = aAttrs.getString ("locale");
+      if (sLocale != null)
+        m_aGlobalScope.setLocale (Locale.forLanguageTag (sLocale.trim ()));
+      aProps = _derive (m_aInterpreter.getDefaultTextProps (), aAttrs);
+      final String sTitle = aAttrs.getString ("title");
+      if (sTitle != null)
+        ret.setDocumentTitle (sTitle);
+      final String sAuthor = aAttrs.getString ("author");
+      if (sAuthor != null)
+        ret.setDocumentAuthor (sAuthor);
+      final String sCreator = aAttrs.getString ("creator");
+      if (sCreator != null)
+        ret.setDocumentCreator (sCreator);
+      final String sSubject = aAttrs.getString ("subject");
+      if (sSubject != null)
+        ret.setDocumentSubject (sSubject);
+      final String sKeywords = aAttrs.getString ("keywords");
+      if (sKeywords != null)
+        ret.setDocumentKeywords (sKeywords);
+      final String sLanguage = aAttrs.getString ("language");
+      if (sLanguage != null)
+        ret.setDocumentLanguage (sLanguage);
+      final Boolean aCompress = aAttrs.getBoolean ("compress");
+      if (aCompress != null)
+        ret.setCompressPDF (aCompress.booleanValue ());
+      final Boolean aTagged = aAttrs.getBoolean ("tagged");
+      if (aTagged != null)
+        ret.setCreateTaggedPdf (aTagged.booleanValue ());
+      aAttrs.checkAllOwnAttributesUsed ();
+    }
+    catch (final PLScriptException ex)
+    {
+      throw ex.hasElementPath () ? ex : ex.getWithElementPath (PLScriptXML.getPath (aRoot));
+    }
+
+    // Document level variables are global, so that macros see them
+    _evalChildren (aRoot, m_aGlobalScope, aProps, (e, s, p) -> {
+      final String sName = PLScriptXML.getLocalName (e);
+      switch (sName)
+      {
+        case "pageset":
+          ret.addPageSet (_createPageSet (e, s, p));
+          break;
+        case "watermark":
+          ret.addWatermark (_createWatermark (e, s, p));
+          break;
+        case PLScript.ELEMENT_STYLE:
+        case PLScript.ELEMENT_MACRO:
+          if (e.getParent () != aRoot)
+            throw new PLScriptException ("<" + sName + "> is only allowed directly in <document>");
+          // Already handled when parsing
+          break;
+        default:
+          throw new PLScriptException ("Only <pageset>, <watermark>, <style>, <macro> and control elements are allowed in <document>, but found <" +
+                                       sName +
+                                       ">");
+      }
+    }, false);
+
+    if (ret.getAllPageSets ().isEmpty ())
+      throw PLScriptException.createForElement ("The document contains no <pageset>", PLScriptXML.getPath (aRoot), null);
+    return ret;
+  }
+}

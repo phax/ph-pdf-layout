@@ -1,0 +1,369 @@
+/*
+ * Copyright (C) 2026 Philip Helger (www.helger.com)
+ * philip[at]helger[dot]com
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.helger.pdflayout.script;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.junit.Test;
+
+import com.helger.collection.commons.CommonsLinkedHashMap;
+import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.io.resource.ClassPathResource;
+import com.helger.pdflayout.PDFCreationException;
+import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
+import com.helger.pdflayout.richtext.markup.PLMarkupParser;
+import com.helger.pdflayout.script.expr.PLScriptValues;
+
+/**
+ * End-to-end tests for {@link PLScriptInterpreter}: scripts are evaluated, rendered and the text of
+ * the created PDF is checked.
+ *
+ * @author Philip Helger
+ */
+public final class PLScriptInterpreterTest
+{
+  private static final File TARGET_DIR = new File ("target/test-pdfs");
+  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+
+  @NonNull
+  private static String _renderAndGetText (@NonNull final PLScript aScript,
+                                           @Nullable final Map <String, ?> aData,
+                                           @NonNull final String sFilename,
+                                           @NonNull final PLScriptInterpreter aInterpreter) throws PDFCreationException,
+                                                                                                IOException
+  {
+    final PageLayoutPDF aPDF = aInterpreter.createLayout (aScript, aData);
+    TARGET_DIR.mkdirs ();
+    final File aFile = new File (TARGET_DIR, sFilename);
+    aPDF.renderTo (aFile);
+    try (final PDDocument aDoc = Loader.loadPDF (aFile))
+    {
+      return new PDFTextStripper ().getText (aDoc);
+    }
+  }
+
+  @NonNull
+  private static String _renderAndGetText (@NonNull final String sXML,
+                                           @Nullable final Map <String, ?> aData,
+                                           @NonNull final String sFilename) throws PDFCreationException, IOException
+  {
+    return _renderAndGetText (PLScript.parse (sXML), aData, sFilename, new PLScriptInterpreter ());
+  }
+
+  @NonNull
+  private static String _doc (@NonNull final String sPageSetContent)
+  {
+    return "<document " + NS + "><pageset>" + sPageSetContent + "</pageset></document>";
+  }
+
+  private static void _assertContains (@NonNull final String sText, @NonNull final String... aExpected)
+  {
+    for (final String sExpected : aExpected)
+      assertTrue ("Missing '" + sExpected + "' in:\n" + sText, sText.contains (sExpected));
+  }
+
+  @NonNull
+  private static Map <String, Object> _map (@NonNull final Object... aKeyValues)
+  {
+    // Keeps the order and allows null values
+    final ICommonsOrderedMap <String, Object> ret = new CommonsLinkedHashMap <> ();
+    for (int i = 0; i < aKeyValues.length; i += 2)
+      ret.put ((String) aKeyValues[i], aKeyValues[i + 1]);
+    return ret;
+  }
+
+  @NonNull
+  private static Map <String, Object> _createInvoice (final boolean bPaid)
+  {
+    return _map ("number",
+                 "2026-001",
+                 "currency",
+                 "EUR",
+                 "paid",
+                 Boolean.valueOf (bPaid),
+                 "terms",
+                 Integer.valueOf (30),
+                 "reference",
+                 "INV_2026*001",
+                 "seller",
+                 _map ("name", "Seller Ltd", "address", List.of ("1 Main Street", "1010 Vienna")),
+                 "buyer",
+                 _map ("name", "Buyer plc", "address", List.of ("2 High Street", "London")),
+                 "lines",
+                 List.of (_map ("name",
+                                "Consulting",
+                                "qty",
+                                Integer.valueOf (10),
+                                "amount",
+                                new BigDecimal ("1000.00"),
+                                "details",
+                                List.of ("Analysis", "Design", "Review")),
+                          _map ("name", "Licence", "qty", Integer.valueOf (1), "amount", new BigDecimal ("234.50"))));
+  }
+
+  @Test
+  public void testInvoice () throws Exception
+  {
+    final PLScript aScript = PLScript.read (new ClassPathResource ("scripts/invoice.xml"));
+
+    String sText = _renderAndGetText (aScript,
+                                      Map.of ("invoice", _createInvoice (false)),
+                                      "script-invoice-open.pdf",
+                                      new PLScriptInterpreter ());
+    _assertContains (sText,
+                     "Invoice 2026-001",
+                     "Seller Ltd",
+                     "1010 Vienna",
+                     "Buyer plc",
+                     "Consulting",
+                     "a. Analysis",
+                     "c. Review",
+                     "1,000.00",
+                     "234.50",
+                     "1,234.50 EUR",
+                     "Please pay 1,234.50 EUR within 30 days.",
+                     // Data is escaped and not interpreted as markup
+                     "Reference: INV_2026*001",
+                     "Page 1 of 1");
+
+    // Same script, other data
+    sText = _renderAndGetText (aScript,
+                               Map.of ("invoice", _createInvoice (true)),
+                               "script-invoice-paid.pdf",
+                               new PLScriptInterpreter ());
+    _assertContains (sText, "Paid - thank you.");
+    assertTrue (!sText.contains ("Please pay"));
+  }
+
+  @Test
+  public void testNestedListsWithRecursiveMacro () throws Exception
+  {
+    final Map <String, Object> aChapters = _map ("chapters",
+                                                 List.of (_map ("label",
+                                                                "Introduction",
+                                                                "children",
+                                                                List.of (_map ("label", "Motivation"),
+                                                                         _map ("label",
+                                                                               "Goals",
+                                                                               "children",
+                                                                               List.of (_map ("label", "Primary goal"),
+                                                                                        _map ("label", "Secondary goal"))))),
+                                                          _map ("label", "Design", "children", List.of ()),
+                                                          _map ("label", "Summary")));
+    final String sText = _renderAndGetText (PLScript.read (new ClassPathResource ("scripts/tree.xml")),
+                                            aChapters,
+                                            "script-tree.pdf",
+                                            new PLScriptInterpreter ());
+    _assertContains (sText,
+                     "Table of contents",
+                     "1. Introduction",
+                     "a. Motivation",
+                     "b. Goals",
+                     "Primary goal",
+                     "2. Design",
+                     "3. Summary",
+                     // the matrix of squares from a list literal of lists
+                     "1 4 9",
+                     "49 64 81");
+  }
+
+  @Test
+  public void testControlFlow () throws Exception
+  {
+    final String sText = _renderAndGetText (_doc ("<let name='x' value='3' />" +
+                                                  "<for-each var='i' in='range(0, x)' status='s'>" +
+                                                  "  <text>Item #{s.number}/#{s.count}#{s.last ? ' (last)' : ''}</text>" +
+                                                  "</for-each>" +
+                                                  "<for-each var='e' in='m'><text>#{e.key}=#{e.value}</text></for-each>" +
+                                                  "<if test='empty(nothing)'><text>nothing is empty</text></if>" +
+                                                  "<let name='x' value='x * 2' /><text>x is now #{x}</text>" +
+                                                  "<text>Line 1<br/>   Line  2   </text>"),
+                                            _map ("m", _map ("a", "1", "b", "2"), "nothing", null),
+                                            "script-control.pdf");
+    _assertContains (sText,
+                     "Item 1/3",
+                     "Item 3/3 (last)",
+                     "a=1",
+                     "b=2",
+                     "nothing is empty",
+                     "x is now 6",
+                     "Line 1\nLine 2");
+  }
+
+  @Test
+  public void testSlotStylesAndCustomFunction () throws Exception
+  {
+    final String sXML = "<document " +
+                        NS +
+                        " font-family='times'>" +
+                        "<style id='base' font-size='12' />" +
+                        "<style id='warn' extends='base' color='red' border='1 red' padding='4' />" +
+                        "<macro name='panel'><param name='title' /><param name='suffix' default='\"!\"' />" +
+                        "  <box style='warn'><vbox><text font-weight='bold'>#{title}#{suffix}</text><slot /></vbox></box>" +
+                        "</macro>" +
+                        "<pageset size='A5'>" +
+                        "  <let name='who' value='\"caller\"' />" +
+                        "  <call macro='panel' title='Attention'><text>Slot sees the #{who} scope: #{greet(who)}</text></call>" +
+                        "  <hbox><col width='30%'>left</col><col width='20' /><col>right</col></hbox>" +
+                        "  <link href='https://github.com/phax/ph-pdf-layout'>Project page</link>" +
+                        "</pageset></document>";
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().registerFunction ("greet",
+                                                                                         (c, a) -> "Hello " +
+                                                                                              PLScriptValues.getAsString (a.get (0)));
+    final String sText = _renderAndGetText (PLScript.parse (sXML), null, "script-slot.pdf", aInterpreter);
+    _assertContains (sText, "Attention!", "Slot sees the caller scope: Hello caller", "left", "right", "Project page");
+  }
+
+  @Test
+  public void testLocaleAndDates () throws Exception
+  {
+    final String sXML = "<document " +
+                        NS +
+                        " locale='de-DE' title='Report #{formatDate(today())}'><pageset>" +
+                        "<text>Total: #{formatNumber(amount, '#,##0.00')} / #{formatCurrency(amount, 'EUR', 'en-GB')}</text>" +
+                        "<text>Due: #{formatDate(plusDays(issued, 14), 'long')}</text>" +
+                        "<text>Created: #{formatDateTime(now(), 'dd.MM.yyyy HH:mm')}</text>" +
+                        "<if test='issued lt today()'><text>Issued in the past</text></if>" +
+                        "</pageset></document>";
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().setClock (Clock.fixed (Instant.parse ("2026-12-13T09:15:30Z"),
+                                                                                             ZoneId.of ("Europe/Vienna")));
+    final String sText = _renderAndGetText (PLScript.parse (sXML),
+                                            _map ("amount", new BigDecimal ("1234.5"), "issued", LocalDate.of (2026, 11, 30)),
+                                            "script-locale.pdf",
+                                            aInterpreter);
+    _assertContains (sText,
+                     "Total: 1.234,50 / €1,234.50",
+                     "Due: 14. Dezember 2026",
+                     "Created: 13.12.2026 10:15",
+                     "Issued in the past");
+  }
+
+  @Test
+  public void testAlignComparison () throws Exception
+  {
+    final String sText = _renderAndGetText (PLScript.read (new ClassPathResource ("scripts/align-comparison.xml")),
+                                            null,
+                                            "script-align-comparison.pdf",
+                                            new PLScriptInterpreter ());
+    _assertContains (sText, "align-to=\"available\"", "align-to=\"text\"", "Page 1 of 1");
+    _assertError (_doc ("<text align-to='page'>x</text>"), null, "Attribute 'align-to'", null);
+  }
+
+  @Test
+  public void testEscapeMarkup ()
+  {
+    final String sOriginal = "a*b**c__d_e`f~~g~h{color:#ff0000}i\\j\\*k{_}";
+    final StringBuilder aSB = new StringBuilder ();
+    for (final IPLMarkupToken aToken : new PLMarkupParser ().parse (PLScriptEvaluator.escapeMarkup (sOriginal)))
+    {
+      assertTrue ("Unexpected token " + aToken, aToken instanceof IPLMarkupToken.Text);
+      aSB.append (((IPLMarkupToken.Text) aToken).getText ());
+    }
+    assertEquals (sOriginal, aSB.toString ());
+  }
+
+  private static void _assertError (@NonNull final String sXML,
+                                    @Nullable final Map <String, ?> aData,
+                                    @NonNull final String sExpectedMessagePart,
+                                    @Nullable final String sExpectedPath)
+  {
+    try
+    {
+      new PLScriptInterpreter ().createLayout (PLScript.parse (sXML), aData);
+      fail ("Expected an error containing '" + sExpectedMessagePart + "'");
+    }
+    catch (final PLScriptException ex)
+    {
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains (sExpectedMessagePart));
+      if (sExpectedPath != null)
+        assertEquals (ex.getMessage (), sExpectedPath, ex.getElementPath ());
+    }
+  }
+
+  @Test
+  public void testErrors ()
+  {
+    _assertError (_doc ("<text colour='red'>x</text>"), null, "Unknown attribute 'colour'", "/document/pageset[1]/text[1]");
+    _assertError (_doc ("<text>a</text><text>#{foo}</text>"), null, "Undefined variable 'foo'", "/document/pageset[1]/text[2]");
+    _assertError (_doc ("<para>x</para>"), null, "Unknown or misplaced element <para>", "/document/pageset[1]/para[1]");
+    _assertError (_doc ("<table widths='* *'><for-each var='r' in='[1]'><row><cell>a<text>b</text></cell></row></for-each></table>"),
+                  null,
+                  "Text and elements cannot be mixed",
+                  "/document/pageset[1]/table[1]/for-each[1]/row[1]/cell[1]");
+    _assertError (_doc ("<table widths='*'>text</table>"), null, "Text is not allowed in <table>", null);
+    _assertError (_doc ("<table widths='2* 1*'><row><cell>a</cell></row></table>"), null, "Weighted star values", null);
+    _assertError (_doc ("<vbox><page-break /></vbox>"), null, "only allowed directly in a <pageset>", null);
+    _assertError (_doc ("<text font-size='abc'>x</text>"), null, "Attribute 'font-size'", null);
+    _assertError (_doc ("<call macro='nope' />"), null, "Unknown macro 'nope'", null);
+    _assertError (_doc ("<slot />"), null, "only allowed inside a macro", null);
+    _assertError ("<document " +
+                  NS +
+                  "><macro name='m'><param name='p' /><text>#{p}</text></macro><pageset><call macro='m' /></pageset></document>",
+                  null,
+                  "requires the argument 'p'",
+                  null);
+    _assertError ("<document " +
+                  NS +
+                  "><macro name='m'><text>#{outer}</text></macro><pageset><let name='outer' value='1' /><call macro='m' /></pageset></document>",
+                  null,
+                  "Undefined variable 'outer'",
+                  "/document/macro[1]/text[1]");
+    _assertError ("<document " +
+                  NS +
+                  "><macro name='m'><call macro='m' /></macro><pageset><call macro='m' /></pageset></document>",
+                  null,
+                  "Maximum macro nesting depth",
+                  null);
+    _assertError ("<document " + NS + "><text>x</text></document>", null, "Only <pageset>", null);
+    _assertError ("<document " + NS + " />", null, "no <pageset>", null);
+
+    // Parse time errors
+    for (final String sXML : new String [] { "<doc " + NS + " />",
+                                             "<document " +
+                                                                    NS +
+                                                                    "><style id='a' extends='b' /><style id='b' extends='a' /></document>",
+                                             "<document " + NS + "><style id='a' extends='x' /></document>",
+                                             "<document xmlns='urn:other'><pageset /></document>" })
+      try
+      {
+        PLScript.parse (sXML);
+        fail (sXML);
+      }
+      catch (final PLScriptException ex)
+      {
+        // expected
+      }
+  }
+}

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<document xmlns="urn:com:helger:pdflayout:script:1.0" title="Tree">
+  <macro name="tree">
+    <param name="nodes" />
+    <param name="level" default="0" />
+    <list type="#{level % 3 eq 0 ? 'decimal' : level % 3 eq 1 ? 'lower-alpha' : 'bullet'}">
+      <for-each var="n" in="nodes">
+        <item>
+          <text font-weight="#{level eq 0 ? 'bold' : 'normal'}">#{n.label}</text>
+          <if test="not empty(n.children)">
+            <call macro="tree" nodes="#{n.children}" level="#{level + 1}" />
+          </if>
+        </item>
+      </for-each>
+    </list>
+  </macro>
+
+  <macro name="framed">
+    <param name="title" />
+    <box border="1 #003366" padding="6" margin-bottom="10">
+      <vbox>
+        <text font-weight="bold" color="#003366">#{title}</text>
+        <slot />
+      </vbox>
+    </box>
+  </macro>
+
+  <pageset size="A5" orientation="landscape" margin="15mm">
+    <call macro="framed" title="Table of contents">
+      <call macro="tree" nodes="#{chapters}" />
+    </call>
+    <let name="matrix" value="[[1, 2, 3], [4, 5, 6], [7, 8, 9]]" />
+    <table widths="* * *" grid="full">
+      <for-each var="r" in="matrix">
+        <row>
+          <for-each var="c" in="r">
+            <cell padding="2" text-align="center">#{c * c}</cell>
+          </for-each>
+        </row>
+      </for-each>
+    </table>
+  </pageset>
+</document>

@@ -1,0 +1,387 @@
+/*
+ * Copyright (C) 2026 Philip Helger (www.helger.com)
+ * philip[at]helger[dot]com
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.helger.pdflayout.script;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import com.helger.annotation.concurrent.ThreadSafe;
+import com.helger.base.enforce.ValueEnforcer;
+import com.helger.collection.commons.CommonsArrayList;
+import com.helger.collection.commons.CommonsHashMap;
+import com.helger.collection.commons.CommonsLinkedHashMap;
+import com.helger.collection.commons.CommonsLinkedHashSet;
+import com.helger.collection.commons.ICommonsList;
+import com.helger.collection.commons.ICommonsMap;
+import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.collection.commons.ICommonsOrderedSet;
+import com.helger.io.resource.IReadableResource;
+import com.helger.pdflayout.script.expr.IPLExpression;
+import com.helger.pdflayout.script.expr.PLExpressionParser;
+import com.helger.pdflayout.script.expr.PLTemplate;
+import com.helger.xml.microdom.IMicroAttribute;
+import com.helger.xml.microdom.IMicroDocument;
+import com.helger.xml.microdom.IMicroElement;
+import com.helger.xml.microdom.serialize.MicroReader;
+
+/**
+ * A parsed script. Create it with {@link #read(IReadableResource)}, {@link #parse(String)} or
+ * {@link #parse(IMicroDocument)} and evaluate it with
+ * {@link PLScriptInterpreter#createLayout(PLScript, Map)}. A script is immutable after parsing
+ * and can be evaluated any number of times, also concurrently.
+ *
+ * @author Philip Helger
+ */
+@ThreadSafe
+public final class PLScript
+{
+  /** The XML namespace URI of the script language */
+  public static final String NAMESPACE_URI = "urn:com:helger:pdflayout:script:1.0";
+
+  static final String ELEMENT_DOCUMENT = "document";
+  static final String ELEMENT_STYLE = "style";
+  static final String ELEMENT_MACRO = "macro";
+  static final String ELEMENT_PARAM = "param";
+
+  /**
+   * A parameter of a macro.
+   *
+   * @author Philip Helger
+   */
+  static final class MacroParam
+  {
+    private final String m_sName;
+    private final String m_sDefault;
+    private final boolean m_bRequired;
+
+    MacroParam (@NonNull final String sName, @Nullable final String sDefault, final boolean bRequired)
+    {
+      m_sName = sName;
+      m_sDefault = sDefault;
+      m_bRequired = bRequired;
+    }
+
+    @NonNull
+    String getName ()
+    {
+      return m_sName;
+    }
+
+    @Nullable
+    String getDefault ()
+    {
+      return m_sDefault;
+    }
+
+    boolean isRequired ()
+    {
+      return m_bRequired;
+    }
+  }
+
+  /**
+   * A macro definition.
+   *
+   * @author Philip Helger
+   */
+  static final class Macro
+  {
+    private final IMicroElement m_aElement;
+    private final ICommonsOrderedMap <String, MacroParam> m_aParams;
+
+    Macro (@NonNull final IMicroElement aElement, @NonNull final ICommonsOrderedMap <String, MacroParam> aParams)
+    {
+      m_aElement = aElement;
+      m_aParams = aParams;
+    }
+
+    @NonNull
+    IMicroElement getElement ()
+    {
+      return m_aElement;
+    }
+
+    @NonNull
+    ICommonsOrderedMap <String, MacroParam> getParams ()
+    {
+      return m_aParams;
+    }
+  }
+
+  private final IMicroElement m_aRoot;
+  private final ICommonsMap <String, ICommonsOrderedMap <String, String>> m_aStyles;
+  private final ICommonsMap <String, Macro> m_aMacros;
+  private final Map <String, PLTemplate> m_aTemplateCache = new ConcurrentHashMap <> ();
+  private final Map <String, IPLExpression> m_aExpressionCache = new ConcurrentHashMap <> ();
+
+  private PLScript (@NonNull final IMicroElement aRoot,
+                    @NonNull final ICommonsMap <String, ICommonsOrderedMap <String, String>> aStyles,
+                    @NonNull final ICommonsMap <String, Macro> aMacros)
+  {
+    m_aRoot = aRoot;
+    m_aStyles = aStyles;
+    m_aMacros = aMacros;
+  }
+
+  @NonNull
+  IMicroElement getRootElement ()
+  {
+    return m_aRoot;
+  }
+
+  /**
+   * @param sID
+   *        Style ID.
+   * @return The resolved attributes of the style (including the attributes of its parent styles) or
+   *         <code>null</code> if there is no such style.
+   */
+  @Nullable
+  ICommonsOrderedMap <String, String> getStyle (@NonNull final String sID)
+  {
+    return m_aStyles.get (sID);
+  }
+
+  @Nullable
+  Macro getMacro (@NonNull final String sName)
+  {
+    return m_aMacros.get (sName);
+  }
+
+  /**
+   * Get a parsed template from the cache.
+   *
+   * @param sSource
+   *        Template source. May not be <code>null</code>.
+   * @return The parsed template. Never <code>null</code>.
+   */
+  @NonNull
+  PLTemplate getTemplate (@NonNull final String sSource)
+  {
+    PLTemplate ret = m_aTemplateCache.get (sSource);
+    if (ret == null)
+    {
+      ret = PLTemplate.parse (sSource);
+      m_aTemplateCache.put (sSource, ret);
+    }
+    return ret;
+  }
+
+  /**
+   * Get a parsed expression attribute value from the cache. The value is either a bare expression
+   * or a single <code>#{...}</code>.
+   *
+   * @param sSource
+   *        Expression source. May not be <code>null</code>.
+   * @return The parsed expression. Never <code>null</code>.
+   */
+  @NonNull
+  IPLExpression getExpression (@NonNull final String sSource)
+  {
+    IPLExpression ret = m_aExpressionCache.get (sSource);
+    if (ret == null)
+    {
+      if (sSource.contains ("#{"))
+      {
+        final PLTemplate aTemplate = getTemplate (sSource.trim ());
+        if (!aTemplate.isSingleExpression ())
+          throw new PLScriptException ("The expression '" +
+                                       sSource +
+                                       "' must either be a plain expression or a single #{...}");
+        ret = aTemplate.getAllParts ().getFirstOrNull ().getExpression ();
+      }
+      else
+        ret = PLExpressionParser.parse (sSource);
+      m_aExpressionCache.put (sSource, ret);
+    }
+    return ret;
+  }
+
+  @NonNull
+  private static ICommonsOrderedMap <String, String> _resolveStyleRecursive (@NonNull final String sID,
+                                                                             @NonNull final ICommonsMap <String, IMicroElement> aStyleElements,
+                                                                             @NonNull final ICommonsMap <String, ICommonsOrderedMap <String, String>> aResolved,
+                                                                             @NonNull final ICommonsOrderedSet <String> aInProgress)
+  {
+    final ICommonsOrderedMap <String, String> aExisting = aResolved.get (sID);
+    if (aExisting != null)
+      return aExisting;
+
+    final IMicroElement aStyleElement = aStyleElements.get (sID);
+    if (aStyleElement == null)
+      throw new PLScriptException ("Unknown style '" + sID + "'");
+    if (!aInProgress.add (sID))
+      throw new PLScriptException ("Cyclic style inheritance: " + String.join (" -> ", aInProgress) + " -> " + sID);
+
+    final ICommonsOrderedMap <String, String> ret = new CommonsLinkedHashMap <> ();
+    final String sExtends = aStyleElement.getAttributeValue ("extends");
+    if (sExtends != null)
+      ret.putAll (_resolveStyleRecursive (sExtends.trim (), aStyleElements, aResolved, aInProgress));
+    for (final IMicroAttribute aAttr : PLScriptXML.getAllAttributes (aStyleElement))
+    {
+      final String sName = aAttr.getAttributeName ();
+      if (aAttr.hasNamespaceURI () || sName.startsWith ("xmlns") || "id".equals (sName) || "extends".equals (sName))
+        continue;
+      if (PLScriptAttributes.ATTR_STYLE.equals (sName))
+        throw new PLScriptException ("A style may not use the 'style' attribute - use 'extends'");
+      ret.put (sName, aAttr.getAttributeValue ());
+    }
+    aInProgress.remove (sID);
+    aResolved.put (sID, ret);
+    return ret;
+  }
+
+  @NonNull
+  private static Macro _readMacro (@NonNull final IMicroElement aMacroElement)
+  {
+    final ICommonsOrderedMap <String, MacroParam> aParams = new CommonsLinkedHashMap <> ();
+    boolean bContentStarted = false;
+    for (final IMicroElement aChild : aMacroElement.getAllChildElements ())
+    {
+      PLScriptXML.checkNamespace (aChild);
+      if (ELEMENT_PARAM.equals (PLScriptXML.getLocalName (aChild)))
+      {
+        if (bContentStarted)
+          throw PLScriptException.createForElement ("<param> elements must precede the macro content",
+                                                    PLScriptXML.getPath (aChild),
+                                                    null);
+        final String sName = aChild.getAttributeValue ("name");
+        if (sName == null || sName.trim ().isEmpty ())
+          throw PLScriptException.createForElement ("<param> requires the attribute 'name'",
+                                                    PLScriptXML.getPath (aChild),
+                                                    null);
+        final String sDefault = aChild.getAttributeValue ("default");
+        final String sRequired = aChild.getAttributeValue ("required");
+        final boolean bRequired = sRequired != null ? PLScriptValueParser.parseBoolean (sRequired) : sDefault == null;
+        if (aParams.containsKey (sName))
+          throw PLScriptException.createForElement ("Duplicate parameter '" + sName + "'",
+                                                    PLScriptXML.getPath (aChild),
+                                                    null);
+        aParams.put (sName, new MacroParam (sName, sDefault, bRequired));
+      }
+      else
+        bContentStarted = true;
+    }
+    return new Macro (aMacroElement, aParams);
+  }
+
+  /**
+   * Parse a script from a micro document.
+   *
+   * @param aDoc
+   *        The document. May not be <code>null</code>.
+   * @return The parsed script. Never <code>null</code>.
+   * @throws PLScriptException
+   *         if the document is not a valid script
+   */
+  @NonNull
+  public static PLScript parse (@NonNull final IMicroDocument aDoc)
+  {
+    ValueEnforcer.notNull (aDoc, "Doc");
+    final IMicroElement aRoot = aDoc.getDocumentElement ();
+    if (aRoot == null)
+      throw new PLScriptException ("The XML document has no root element");
+    PLScriptXML.checkNamespace (aRoot);
+    if (!ELEMENT_DOCUMENT.equals (PLScriptXML.getLocalName (aRoot)))
+      throw new PLScriptException ("The root element must be <document> but is <" + PLScriptXML.getLocalName (aRoot) + ">");
+
+    final ICommonsMap <String, IMicroElement> aStyleElements = new CommonsHashMap <> ();
+    final ICommonsMap <String, Macro> aMacros = new CommonsHashMap <> ();
+    for (final IMicroElement aChild : aRoot.getAllChildElements ())
+    {
+      PLScriptXML.checkNamespace (aChild);
+      final String sName = PLScriptXML.getLocalName (aChild);
+      if (ELEMENT_STYLE.equals (sName))
+      {
+        final String sID = aChild.getAttributeValue ("id");
+        if (sID == null || sID.trim ().isEmpty ())
+          throw PLScriptException.createForElement ("<style> requires the attribute 'id'", PLScriptXML.getPath (aChild), null);
+        if (aStyleElements.containsKey (sID))
+          throw PLScriptException.createForElement ("Duplicate style '" + sID + "'", PLScriptXML.getPath (aChild), null);
+        aStyleElements.put (sID, aChild);
+      }
+      else
+        if (ELEMENT_MACRO.equals (sName))
+        {
+          final String sMacroName = aChild.getAttributeValue ("name");
+          if (sMacroName == null || sMacroName.trim ().isEmpty ())
+            throw PLScriptException.createForElement ("<macro> requires the attribute 'name'",
+                                                      PLScriptXML.getPath (aChild),
+                                                      null);
+          if (aMacros.containsKey (sMacroName))
+            throw PLScriptException.createForElement ("Duplicate macro '" + sMacroName + "'",
+                                                      PLScriptXML.getPath (aChild),
+                                                      null);
+          aMacros.put (sMacroName, _readMacro (aChild));
+        }
+    }
+
+    final ICommonsMap <String, ICommonsOrderedMap <String, String>> aStyles = new CommonsHashMap <> ();
+    final ICommonsList <String> aStyleIDs = new CommonsArrayList <> (aStyleElements.keySet ());
+    for (final String sID : aStyleIDs)
+      try
+      {
+        _resolveStyleRecursive (sID, aStyleElements, aStyles, new CommonsLinkedHashSet <> ());
+      }
+      catch (final PLScriptException ex)
+      {
+        throw ex.getWithElementPath (PLScriptXML.getPath (aStyleElements.get (sID)));
+      }
+
+    return new PLScript (aRoot, aStyles, aMacros);
+  }
+
+  /**
+   * Parse a script from an XML string.
+   *
+   * @param sXML
+   *        The XML source. May not be <code>null</code>.
+   * @return The parsed script. Never <code>null</code>.
+   * @throws PLScriptException
+   *         if the XML cannot be parsed or is not a valid script
+   */
+  @NonNull
+  public static PLScript parse (@NonNull final String sXML)
+  {
+    ValueEnforcer.notNull (sXML, "XML");
+    final IMicroDocument aDoc = MicroReader.readMicroXML (sXML);
+    if (aDoc == null)
+      throw new PLScriptException ("Failed to parse the script XML");
+    return parse (aDoc);
+  }
+
+  /**
+   * Read a script from a resource.
+   *
+   * @param aRes
+   *        The resource. May not be <code>null</code>.
+   * @return The parsed script. Never <code>null</code>.
+   * @throws PLScriptException
+   *         if the resource cannot be read or is not a valid script
+   */
+  @NonNull
+  public static PLScript read (@NonNull final IReadableResource aRes)
+  {
+    ValueEnforcer.notNull (aRes, "Resource");
+    final IMicroDocument aDoc = MicroReader.readMicroXML (aRes);
+    if (aDoc == null)
+      throw new PLScriptException ("Failed to read the script XML from " + aRes.getPath ());
+    return parse (aDoc);
+  }
+}

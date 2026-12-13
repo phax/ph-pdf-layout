@@ -240,6 +240,32 @@ aPS.addElement (new PLRichText (aRuns));
 
 The rendered example PDFs are in [example-files/richtext](https://github.com/phax/ph-pdf-layout/tree/master/example-files/richtext); the source-side test code that produced them is at [ph-pdf-layout-richtext/src/test](https://github.com/phax/ph-pdf-layout/tree/master/ph-pdf-layout-richtext/src/test/java/com/helger/pdflayout/richtext).
 
+# Scripting language — module `ph-pdf-layout-script`
+
+The optional sibling module **`ph-pdf-layout-script`** (prototype) describes documents in XML. A script is a template that is evaluated with structured input data into a `PageLayoutPDF`:
+
+```xml
+<document xmlns="urn:com:helger:pdflayout:script:1.0" font-size="10">
+  <pageset size="A4" margin="20mm">
+    <text font-size="18" font-weight="bold">Invoice #{invoice.number}</text>
+    <table widths="* 25%" header-rows="1" grid="full">
+      <row><cell>Item</cell><cell text-align="right">Amount</cell></row>
+      <for-each var="line" in="invoice.lines">
+        <row><cell>#{line.name}</cell><cell text-align="right">#{formatNumber(line.amount, '#,##0.00')}</cell></row>
+      </for-each>
+    </table>
+  </pageset>
+</document>
+```
+
+```java
+final PLScript aScript = PLScript.read (new ClassPathResource ("invoice.xml"));
+final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (aScript, Map.of ("invoice", aInvoiceData));
+aPDF.renderTo (new File ("invoice.pdf"));
+```
+
+The language specification is in [docs/script-language.md](docs/script-language.md).
+
 # Similar libraries
 
 Similar libraries for PDF rendering, but totally unrelated to this project:
@@ -271,6 +297,7 @@ v8.4.6 - work in progress
 * An element that does not fit onto an empty page is now split, even if it or its content is not vertically splittable (`setVertSplittable(false)`).
   So far this failed with "The value of 'StartTop' must be >= 0!", e.g. for a table row with a very long text. See [#43](https://github.com/phax/ph-pdf-layout/issues/43)
 * Added `IPLSplittableObject.splitElementVert(float, float, boolean)` for the forced splitting. The default implementation ignores the forced mode
+* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it

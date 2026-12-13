@@ -54,6 +54,10 @@ All elements extend `AbstractPLRenderableObject` -> `AbstractPLElement` -> `Abst
 
 Spec classes (`FontSpec`, `BorderSpec`, `MarginSpec`, etc.) have micro-type converters in `config/xml/` for XML round-tripping via ph-commons microdom. Registration happens in `PDFMicroTypeConverterRegistry`.
 
+### Script Language (module `ph-pdf-layout-script`)
+
+XML templates plus input data (`Map`/`List` values) evaluated into a `PageLayoutPDF`. The specification is `docs/script-language.md` - keep it in sync with the code. `PLScript` parses (microdom; `ph-xml` must be declared explicitly because it is optional in `ph-pdf-layout`), `PLScriptInterpreter` holds fonts/functions/resource resolver, the package-private `PLScriptEvaluator` walks the XML: control flow (`let`, `for-each`, `if`, `choose`, `call`, `slot`) is handled once in `_evalChildren`, the leaf elements of each content position go to an `IContentSink`. Expressions (`#{...}`) live in the `expr` sub-package. `PLScript*ReferenceTest` classes recreate reference PDFs of `example-files/` with scripts and pixel-compare them via `PLScriptTestComparer`. Test it with `mvn test -pl ph-pdf-layout-script -am -Dtest='PLScript*Test,PLExpressionParserTest' -Dsurefire.failIfNoSpecifiedTests=false`.
+
 ### PDFBox Extensions
 
 `org.apache.pdfbox.pdmodel.font.PDFontHelper` and `PDDocumentHelper` are package-private extensions placed in the PDFBox package namespace to access internal APIs.
