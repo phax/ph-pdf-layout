@@ -42,7 +42,9 @@ import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.element.text.PLText;
+import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -290,6 +292,22 @@ public final class PLScriptInterpreterTest
                                                                         Map.of ("v", "a\n  b \n"));
     final PLText aText = (PLText) aPDF.getAllPageSets ().getFirstOrNull ().getAllElements ().getFirstOrNull ();
     assertEquals ("Start: a\n  b \n", aText.getText ());
+  }
+
+  @Test
+  public void testRichTextBlocksIndentation ()
+  {
+    // The common indentation is removed, one more space is one more level
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<richtext-blocks>\n" +
+                                                                                               "        -+Item #{v}\n" +
+                                                                                               "         -+Sub item\n" +
+                                                                                               "      </richtext-blocks>")),
+                                                                        Map.of ("v", "*1*"));
+    final PLVBox aVBox = (PLVBox) aPDF.getAllPageSets ().getFirstOrNull ().getAllElements ().getFirstOrNull ();
+    assertEquals (2, aVBox.getRowCount ());
+    final IPLElement <?> aItem = (IPLElement <?>) aVBox.getRowElementAtIndex (0);
+    final IPLElement <?> aSubItem = (IPLElement <?>) aVBox.getRowElementAtIndex (1);
+    assertTrue (aSubItem.getMarginLeft () > aItem.getMarginLeft ());
   }
 
   @Test

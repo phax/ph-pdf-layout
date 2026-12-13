@@ -394,6 +394,7 @@ All renderable elements accept `id`, `anchor` (target name for internal links) a
 |---------|---------------|---------------------|---------|
 | `<text>` | `PLText` | `max-rows`, `splittable`, `replace-placeholders`, `border-radius` | text, `<br/>` |
 | `<richtext>` | `PLRichText` | `splittable`, `replace-placeholders` | rich text markup, `<br/>` |
+| `<richtext-blocks>` | `PLRichTextBlocks` in a `PLVBox` | `splittable` | rich text markup with line based indent and list markers |
 | `<box>` | `PLBox` | `splittable`, `border-radius` | one item (several are stacked in a vbox) or text |
 | `<vbox>` | `PLVBox` | `header-rows`, `splittable`, `full-width` | `<row height>` or content elements |
 | `<hbox>` | `PLHBox` | `splittable` | `<col width>` (default `*`) or content elements |
@@ -428,6 +429,12 @@ Notes:
   `raw(...)` to insert markup on purpose. `<br/>` produces a hard line break. The font family,
   size and colour come from the text properties; `font-weight`/`font-style` are ignored there, as
   bold and italic are part of the markup.
+* **Rich text blocks.** `<richtext-blocks>` uses the line prefixes of `PLRichTextBlocks`: `--`
+  indents, `-+` is a bullet item, `-#` a numbered item and `-!` ends the indentation; every
+  leading space before the prefix is one more level. Each line of the content is one markup line
+  (`<br/>` also starts a new line). The common indentation of the lines is removed, so the XML can
+  be indented normally while the relative indentation remains. Values are escaped like in
+  `<richtext>` and keep their whitespace. The blocks are stacked in a full width `PLVBox`.
 * **Item content.** Elements that hold exactly one item (`box`, `cell`, `item`, `col`, `row` of a
   vbox, `link`, `header`, ...) accept either elements or plain text. Plain text is a shortcut for
   `<text>` with the inherited text properties. Several elements are stacked in a `PLVBox`.
@@ -572,7 +579,7 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 * XSD for editor support and validation before evaluation.
 * Custom fonts declared in the script (`<font-family>` with font resources).
 * PDF/A, associated files, tagged PDF structure roles.
-* `PLRichTextBlocks`, placeholders calculated from other placeholders (Java callbacks).
+* Placeholders calculated from other placeholders (Java callbacks).
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
 * A compact non-XML syntax as a second front end on the same element model.

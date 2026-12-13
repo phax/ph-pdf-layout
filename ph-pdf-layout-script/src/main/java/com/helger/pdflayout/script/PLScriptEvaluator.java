@@ -47,6 +47,7 @@ import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.AbstractPLBlockElement;
 import com.helger.pdflayout.base.AbstractPLElement;
 import com.helger.pdflayout.base.AbstractPLRenderableObject;
+import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.base.IPLRenderableObject;
 import com.helger.pdflayout.base.PLColor;
 import com.helger.pdflayout.base.PLPageSet;
@@ -75,6 +76,7 @@ import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.render.PLOutlineBuilder;
 import com.helger.pdflayout.richtext.element.PLRichText;
+import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
 import com.helger.pdflayout.script.expr.PLRawMarkup;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -853,6 +855,140 @@ final class PLScriptEvaluator
     return _alignInline (ret, aProps);
   }
 
+  private static boolean _isLiteralSpace (@NonNull final CharSequence aText,
+                                          @NonNull final BitSet aFromValue,
+                                          final int nIndex)
+  {
+    final char c = aText.charAt (nIndex);
+    return (c == ' ' || c == '\t') && !aFromValue.get (nIndex);
+  }
+
+  /**
+   * Get the markup of a <code>&lt;richtext-blocks&gt;</code> element. Line breaks are kept, as
+   * the blocks are line based. The common indentation of the literal lines is removed, so that the
+   * relative indentation (one space per nesting level) remains. Within a line, literal whitespace
+   * is collapsed. Values of expressions are escaped (unless <code>raw</code>) and keep their
+   * whitespace.
+   */
+  @NonNull
+  private String _getBlocksMarkup (@NonNull final IMicroElement aElement, @NonNull final PLScriptScope aScope)
+  {
+    final StringBuilder aSB = new StringBuilder ();
+    final BitSet aFromValue = new BitSet ();
+    for (final IMicroNode aNode : PLScriptXML.getAllChildren (aElement))
+    {
+      final String sText = PLScriptXML.getTextValue (aNode);
+      if (sText != null)
+      {
+        for (final PLTemplate.Part aPart : m_aScript.getTemplate (sText).getAllParts ())
+          if (aPart.isLiteral ())
+            aSB.append (LINE_BREAK.matcher (aPart.getLiteral ()).replaceAll ("\n"));
+          else
+          {
+            final Object aValue;
+            try
+            {
+              aValue = aPart.getExpression ().evaluate (aScope);
+            }
+            catch (final PLScriptException ex)
+            {
+              throw new PLScriptException ("Text content: " + ex.getDetailMessage (), ex);
+            }
+            final int nStart = aSB.length ();
+            if (aValue instanceof final PLRawMarkup aRaw)
+              aSB.append (aRaw.getMarkup ());
+            else
+              aSB.append (escapeMarkup (PLScriptValues.getAsString (aValue)));
+            aFromValue.set (nStart, aSB.length ());
+          }
+      }
+      else
+        if (aNode instanceof final IMicroElement aChild)
+        {
+          PLScriptXML.checkNamespace (aChild);
+          if (!"br".equals (PLScriptXML.getLocalName (aChild)))
+            throw new PLScriptException ("Only text and <br/> are allowed in <" +
+                                         PLScriptXML.getLocalName (aElement) +
+                                         ">, but found <" +
+                                         PLScriptXML.getLocalName (aChild) +
+                                         ">");
+          _checkControlAttrs (aChild);
+          aSB.append ('\n');
+        }
+    }
+
+    // Split into lines: leading literal spaces, and the rest with collapsed literal whitespace
+    final ICommonsList <String> aRests = new CommonsArrayList <> ();
+    final ICommonsList <Integer> aIndents = new CommonsArrayList <> ();
+    int nMinIndent = Integer.MAX_VALUE;
+    int nLineStart = 0;
+    final int nLen = aSB.length ();
+    for (int i = 0; i <= nLen; ++i)
+      if (i == nLen || (aSB.charAt (i) == '\n' && !aFromValue.get (i)))
+      {
+        int nPos = nLineStart;
+        while (nPos < i && _isLiteralSpace (aSB, aFromValue, nPos))
+          nPos++;
+        final int nIndent = nPos - nLineStart;
+        final StringBuilder aRest = new StringBuilder ();
+        boolean bPendingSpace = false;
+        for (; nPos < i; ++nPos)
+          if (_isLiteralSpace (aSB, aFromValue, nPos))
+            bPendingSpace = true;
+          else
+          {
+            if (bPendingSpace)
+              aRest.append (' ');
+            bPendingSpace = false;
+            aRest.append (aSB.charAt (nPos));
+          }
+        aRests.add (aRest.toString ());
+        aIndents.add (Integer.valueOf (nIndent));
+        if (aRest.length () > 0)
+          nMinIndent = Math.min (nMinIndent, nIndent);
+        nLineStart = i + 1;
+      }
+
+    // Remove the common indentation and the leading and trailing empty lines
+    int nFirst = 0;
+    int nLast = aRests.size () - 1;
+    while (nFirst <= nLast && aRests.get (nFirst).isEmpty ())
+      nFirst++;
+    while (nLast >= nFirst && aRests.get (nLast).isEmpty ())
+      nLast--;
+    final StringBuilder ret = new StringBuilder ();
+    for (int i = nFirst; i <= nLast; ++i)
+    {
+      if (i > nFirst)
+        ret.append ('\n');
+      final String sRest = aRests.get (i);
+      if (!sRest.isEmpty ())
+        ret.append (" ".repeat (aIndents.get (i).intValue () - nMinIndent)).append (sRest);
+    }
+    return ret.toString ();
+  }
+
+  @NonNull
+  private PLVBox _createRichTextBlocks (@NonNull final IMicroElement aElement,
+                                        @NonNull final PLScriptScope aScope,
+                                        @NonNull final PLScriptTextProps aParentProps)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
+    final PLVBox ret = new PLVBox ().setFullWidth (true);
+    for (final IPLElement <?> aBlock : PLRichTextBlocks.parseMarkup (_getBlocksMarkup (aElement, aScope),
+                                                                      aProps.getFontFamily (),
+                                                                      aProps.getFontSize (),
+                                                                      aProps.getColor ()))
+      ret.addRow (aBlock);
+    final Boolean aSplittable = aAttrs.getBoolean ("splittable");
+    if (aSplittable != null)
+      ret.setVertSplittable (aSplittable.booleanValue ());
+    _applyRenderableAttrs (ret, aAttrs);
+    aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
   @NonNull
   private PLBox _createBox (@NonNull final IMicroElement aElement,
                             @NonNull final PLScriptScope aScope,
@@ -1363,6 +1499,8 @@ final class PLScriptEvaluator
         return _createText (aElement, aScope, aProps);
       case "richtext":
         return _createRichText (aElement, aScope, aProps);
+      case "richtext-blocks":
+        return _createRichTextBlocks (aElement, aScope, aProps);
       case "box":
         return _createBox (aElement, aScope, aProps);
       case "vbox":
