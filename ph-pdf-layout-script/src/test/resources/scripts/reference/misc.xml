@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!-- Port of PLExternalLinkTest, PageLayoutPDFTest and PageLayoutPDF820FeaturesTest: the variable "test" selects
+     the test case, the long texts come from the data -->
+<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
+          title="#{test eq 'test-properties' ? title : test eq 'test-820-features' ? 'ph-pdf-layout 8.2.0 feature showcase' : null}"
+          author="#{test eq 'test-properties' ? 'Weird author äöü' : test eq 'test-820-features' ? 'Philip Helger' : null}">
+  <style id="link-box" border="1 black dash 2 3" fill-color="yellow" />
+  <style id="h1" font-weight="bold" font-size="20" />
+  <style id="h2" font-weight="bold" font-size="14" />
+  <style id="toc" font-size="11" color="blue" />
+  <style id="body" font-size="11" />
+
+  <!-- An internal link back to the table of contents of the 820 features test -->
+  <macro name="back-to-toc">
+    <spacer height="20" />
+    <internal-link target="toc"><text style="toc">[ Back to table of contents ]</text></internal-link>
+  </macro>
+
+  <choose>
+    <when test="test eq 'plexternallink/basic'">
+      <pageset>
+        <link href="https://example.org" border="1 red" fill-color="yellow" margin-bottom="20">bla</link>
+        <link href="https://example.org" style="link-box">bla</link>
+        <link href="https://example.org" style="link-box" padding="10">bla p10</link>
+        <link href="https://example.org" style="link-box" margin="10">bla m10</link>
+        <link href="https://example.org" border="1 red" fill-color="yellow" margin="20">
+          <text font-size="12">This is much longer text p20</text>
+        </link>
+        <link href="https://example.org" border-bottom="1 blue">And this looks like in the browser</link>
+        <text>This is no link</text>
+        <link href="https://example.org" border="1 red" fill-color="yellow">
+          <image src="classpath:images/test1.jpg" width="50" height="50" encoding="jpeg" />
+        </link>
+      </pageset>
+    </when>
+
+    <when test="test eq 'plexternallink/pagebreak'">
+      <pageset margin="10" font-size="20">
+        <for-each var="i" in="range(0, 12)">
+          <link href="https://example.org/#{i}" border="1 black">
+            <text fill-color="pink">Text #{i} with a link<br />But this text spawns multiple lines<br />#{andOn}full stop</text>
+          </link>
+        </for-each>
+      </pageset>
+    </when>
+
+    <when test="test eq 'test-properties'">
+      <pageset margin="30">
+        <text>Dummy line</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'test2'">
+      <pageset margin="20 30 40 10" padding="20 30 40 10" fill-color="#eeeeee">
+        <header><text border="1 black" padding="4 0" text-align="center">Headline</text></header>
+        <footer>
+          <text replace-placeholders="true" border="1 black" margin-top="10" padding="4 10" text-align="right">Page ${total-page-number} of ${total-page-count}</text>
+        </footer>
+        <hbox>
+          <text text-align="center" padding="0 20">#{lid}</text>
+          <vbox>
+            <text margin="0" padding="10" border="1 blue">#{lidShort}</text>
+            <text margin="5" padding="5" border="1 blue dash 2">#{lidShort}</text>
+            <text margin="10" padding="0" border="1 blue">#{lidShort}</text>
+          </vbox>
+          <vbox>
+            <text text-align="right">#{lidShort}</text>
+            <text text-align="right" fill-color="#dddddd">#{lidShort}</text>
+            <text text-align="right">#{lidShort}</text>
+          </vbox>
+        </hbox>
+        <text color="white" text-align="right" border="1 black" fill-color="red" margin="0" padding="10">#{lid}</text>
+        <text color="red" text-align="right" border="1 black" fill-color="green" margin="5" padding="5">#{lid}</text>
+        <text color="white" text-align="right" border="1 black" fill-color="blue" margin="10" padding="0">#{lid}</text>
+        <text fill-color="#abcdef">#{lid}</text>
+      </pageset>
+    </when>
+
+    <when test="test eq 'test-din-letter'">
+      <pageset>
+        <vbox>
+          <hbox>
+            <col width="20mm" />
+            <col width="90mm">
+              <vbox>
+                <spacer height="42mm" />
+                <text min-width="90mm" max-width="90mm" min-height="45mm" max-height="45mm">Hr. MaxMustermann<br />Musterstraße 15<br />A-1010 Wien</text>
+                <spacer height="12mm" />
+              </vbox>
+            </col>
+            <col />
+          </hbox>
+        </vbox>
+        <spacer height="99mm" />
+        <spacer height="98.5mm" />
+      </pageset>
+    </when>
+
+    <when test="test eq 'test-820-features'">
+      <outline>
+        <entry title="1. Introduction" target="ch1">
+          <entry title="1.1 Why this library exists" target="ch1-sec1" />
+          <entry title="1.2 Document model" target="ch1-sec2" />
+        </entry>
+        <entry title="2. New in 8.2.0" target="ch2">
+          <entry title="2.1 Anchors and internal links" target="ch2-sec1" />
+          <entry title="2.2 PDF outlines (bookmarks)" target="ch2-sec2" />
+        </entry>
+        <entry title="3. Conclusion" target="ch3" />
+      </outline>
+      <pageset margin="50 40">
+        <header>
+          <text font-size="9" border-bottom="1 #999999" padding="0 0 4 0" text-align="center">ph-pdf-layout 8.2.0 - feature showcase</text>
+        </header>
+        <footer>
+          <text font-size="9" replace-placeholders="true" border-top="1 #999999" padding="4 0 0 0" text-align="center">Page ${total-page-number} of ${total-page-count}</text>
+        </footer>
+        <spacer height="60" />
+        <text style="h1" text-align="center" anchor="toc">Table of Contents</text>
+        <spacer height="20" />
+        <!-- The leading spaces are part of the values, so they are kept -->
+        <internal-link target="ch1"><text style="toc">1. Introduction</text></internal-link>
+        <internal-link target="ch1-sec1"><text style="toc">#{'    1.1 Why this library exists'}</text></internal-link>
+        <internal-link target="ch1-sec2"><text style="toc">#{'    1.2 Document model'}</text></internal-link>
+        <internal-link target="ch2"><text style="toc">2. New in 8.2.0</text></internal-link>
+        <internal-link target="ch2-sec1"><text style="toc">#{'    2.1 Anchors and internal links'}</text></internal-link>
+        <internal-link target="ch2-sec2"><text style="toc">#{'    2.2 PDF outlines (bookmarks)'}</text></internal-link>
+        <internal-link target="ch3"><text style="toc">3. Conclusion</text></internal-link>
+        <page-break />
+
+        <text style="h1" id="ch1" anchor="ch1">1. Introduction</text>
+        <spacer height="8" />
+        <text style="h2" id="ch1-sec1" anchor="ch1-sec1">1.1 Why this library exists</text>
+        <text style="body">ph-pdf-layout sits on top of Apache PDFBox and provides a fluid, CSS-like box model so that callers
+          can think in margins, padding and borders rather than in raw PDF content streams.</text>
+        <spacer height="10" />
+        <text style="h2" id="ch1-sec2" anchor="ch1-sec2">1.2 Document model</text>
+        <text style="body">A PageLayoutPDF contains one or more PLPageSet instances; each page set groups elements that share a
+          page size and margins. Elements flow top to bottom and split across pages automatically when they do not fit.</text>
+        <call macro="back-to-toc" />
+        <page-break />
+
+        <anchor name="ch2" />
+        <text style="h1" id="ch2">2. New in 8.2.0</text>
+        <spacer height="8" />
+        <text style="h2" id="ch2-sec1" anchor="ch2-sec1">2.1 Anchors and internal links</text>
+        <text style="body">PLAnchor and the new IPLHasAnchorName interface let any element register a PDF named destination.
+          PLInternalLink wraps another element and turns it into a clickable jump to such a destination - much like an
+          HTML &lt;a href="#id"&gt;.</text>
+        <spacer height="10" />
+        <text style="h2" id="ch2-sec2" anchor="ch2-sec2">2.2 PDF outlines (bookmarks)</text>
+        <text style="body">PLOutlineBuilder collects a tree of (title, elementID) pairs and turns them into a PDF document
+          outline. It implements IPLRenderListener so it captures element positions during rendering, and
+          IPDDocumentCustomizer so the outline tree is written into the document right before save.</text>
+        <call macro="back-to-toc" />
+        <page-break />
+
+        <text style="h1" id="ch3" anchor="ch3">3. Conclusion</text>
+        <spacer height="8" />
+        <text style="body">With named destinations, internal links and document outlines, ph-pdf-layout 8.2.0 makes long PDFs
+          navigable without leaving the fluent layout API. Open this file in any modern PDF reader to see the outline
+          panel populated and the table-of-contents entries become clickable.</text>
+        <call macro="back-to-toc" />
+      </pageset>
+    </when>
+  </choose>
+</document>

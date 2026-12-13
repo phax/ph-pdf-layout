@@ -249,7 +249,9 @@ document
 ├── macro*                 reusable fragments
 ├── let*                   global variables
 ├── watermark*             drawn on every page of the document
+├── outline?               PDF bookmarks
 └── pageset+               (also produced by for-each/if/call)
+    ├── placeholder*       custom page placeholders
     ├── header | first-page-header | footer | first-page-footer
     └── content elements
 ```
@@ -262,6 +264,8 @@ document
 | `title`, `author`, `creator`, `subject`, `keywords`, `language` | document metadata |
 | `compress` | compress the PDF (boolean) |
 | `tagged` | create a tagged PDF (boolean) |
+| `leading-page-count`, `trailing-page-count` | number of pages that are prepended or appended to the PDF later; the total page placeholders take them into account |
+| `total-page-count` | a fixed value for the total page count; cannot be combined with the two attributes above |
 | text properties | defaults for the whole document (section 7) |
 
 ### `<watermark>`
@@ -288,6 +292,27 @@ watermarks are drawn in document order; `<for-each>` and `<if>` can produce them
 </if>
 ```
 
+### `<outline>`
+
+The document outline (PDF bookmarks, `PLOutlineBuilder`). At most one `<outline>` is allowed. It
+contains `<entry>` elements, which can be nested and produced by control elements:
+
+| Attribute | Meaning |
+|-----------|---------|
+| `expanded` (`<outline>`) | whether the entries are initially expanded (boolean, default `true`) |
+| `title` (`<entry>`) | the title of the bookmark (required) |
+| `target` (`<entry>`) | the `id` of the element the bookmark jumps to; without it the entry only groups its children |
+
+```xml
+<outline>
+  <for-each var="ch" in="chapters">
+    <entry title="#{ch.title}" target="ch-#{ch.number}" />
+  </for-each>
+</outline>
+...
+<text id="ch-#{ch.number}" font-weight="bold">#{ch.title}</text>
+```
+
 ### `<pageset>`
 
 | Attribute | Meaning |
@@ -302,7 +327,20 @@ watermarks are drawn in document order; `<for-each>` and `<if>` can produce them
 
 Children: `<header>`, `<footer>`, `<first-page-header>`, `<first-page-footer>` (each contains
 content; several elements are stacked in a vbox), followed by content elements. A
-`first-page-*` element switches on the "different first page" mode.
+`first-page-*` element switches on the "different first page" mode; an empty one means "no header
+(or footer) on the first page".
+
+`<placeholder name value>` defines a custom placeholder for this page set: `${name}` is replaced by
+`value` in all texts with `replace-placeholders="true"`, like the built-in `${total-page-count}`
+etc. The name consists of letters, digits, `.`, `_` and `-`.
+
+```xml
+<pageset>
+  <placeholder name="customer" value="#{customer.name}" />
+  <footer><text replace-placeholders="true">${customer} - page ${total-page-number}</text></footer>
+  ...
+</pageset>
+```
 
 ## 7. Styling
 
@@ -533,8 +571,8 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 
 * XSD for editor support and validation before evaluation.
 * Custom fonts declared in the script (`<font-family>` with font resources).
-* PDF/A, associated files, outlines, tagged PDF structure roles.
-* `PLRichTextBlocks`, custom page set placeholders, page count overrides.
+* PDF/A, associated files, tagged PDF structure roles.
+* `PLRichTextBlocks`, placeholders calculated from other placeholders (Java callbacks).
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
 * A compact non-XML syntax as a second front end on the same element model.

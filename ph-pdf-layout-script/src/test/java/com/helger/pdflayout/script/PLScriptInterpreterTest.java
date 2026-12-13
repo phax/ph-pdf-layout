@@ -378,6 +378,20 @@ public final class PLScriptInterpreterTest
                   null,
                   "only supported for JPEG images",
                   null);
+    _assertError (_doc ("<placeholder name='a b' value='x' />"), null, "Invalid placeholder name 'a b'", null);
+    _assertError ("<document " + NS + " total-page-count='5' leading-page-count='1'><pageset /></document>",
+                  null,
+                  "cannot be combined",
+                  null);
+    _assertError ("<document " + NS + "><outline><text>x</text></outline><pageset /></document>",
+                  null,
+                  "Only <entry> is allowed in <outline>",
+                  null);
+    _assertError ("<document " + NS + "><outline /><outline /><pageset /></document>", null, "Only one <outline>", null);
+    _assertError ("<document " + NS + "><outline><entry target='x' /></outline><pageset /></document>",
+                  null,
+                  "'title' is required",
+                  null);
     _assertError ("<document " + NS + "><text>x</text></document>", null, "Only <pageset>", null);
     _assertError ("<document " + NS + " />", null, "no <pageset>", null);
 

@@ -24,6 +24,7 @@ import java.util.BitSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.IntFunction;
 import java.util.regex.Pattern;
 
@@ -36,6 +37,7 @@ import org.jspecify.annotations.Nullable;
 import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.streamprovider.ByteArrayInputStreamProvider;
+import com.helger.base.wrapper.Wrapper;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
@@ -71,6 +73,7 @@ import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.table.PLTableCell;
 import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
+import com.helger.pdflayout.render.PLOutlineBuilder;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.script.expr.PLRawMarkup;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
@@ -106,6 +109,7 @@ final class PLScriptEvaluator
   private static final Pattern WHITESPACE = Pattern.compile ("\\s+");
   private static final Pattern HORZ_WHITESPACE = Pattern.compile ("[ \\t\\x0B\\f]+");
   private static final Pattern LINE_BREAK = Pattern.compile ("\\r\\n?");
+  private static final Pattern PLACEHOLDER_NAME = Pattern.compile ("[A-Za-z0-9_.-]+");
 
   /** Row attributes that are passed to all cells of a table row as defaults */
   private static final ICommonsList <String> CELL_DEFAULT_ATTRS = new CommonsArrayList <> ("fill-color",
@@ -1437,6 +1441,8 @@ final class PLScriptEvaluator
       ret.setFillColor (aFillColor);
     aAttrs.checkAllOwnAttributesUsed ();
 
+    // The custom placeholders of this page set, in the order of definition
+    final ICommonsOrderedMap <String, String> aPlaceholders = new CommonsLinkedHashMap <> ();
     _evalContent (aElement, aScope, aProps, (e, s, p) -> {
       final String sName = PLScriptXML.getLocalName (e);
       switch (sName)
@@ -1450,24 +1456,38 @@ final class PLScriptEvaluator
           final PLScriptTextProps aItemProps = _derive (p, aItemAttrs);
           aItemAttrs.checkAllOwnAttributesUsed ();
           final IPLRenderableObject <?> aItem = _evalItem (e, s, aItemProps);
-          if (aItem != null)
-            switch (sName)
-            {
-              case "header":
+          switch (sName)
+          {
+            case "header":
+              if (aItem != null)
                 ret.setPageHeader (aItem);
-                break;
-              case "footer":
+              break;
+            case "footer":
+              if (aItem != null)
                 ret.setPageFooter (aItem);
-                break;
-              case "first-page-header":
-                ret.setDifferentFirstPageHeader (true);
-                ret.setFirstPageHeader (aItem);
-                break;
-              default:
-                ret.setDifferentFirstPageFooter (true);
-                ret.setFirstPageFooter (aItem);
-                break;
-            }
+              break;
+            case "first-page-header":
+              // An empty element means: no header on the first page
+              ret.setDifferentFirstPageHeader (true);
+              ret.setFirstPageHeader (aItem);
+              break;
+            default:
+              // An empty element means: no footer on the first page
+              ret.setDifferentFirstPageFooter (true);
+              ret.setFirstPageFooter (aItem);
+              break;
+          }
+          break;
+        }
+        case "placeholder":
+        {
+          final PLScriptAttributes aPHAttrs = _attrs (e, s, null);
+          final String sPHName = aPHAttrs.getRequiredString ("name").trim ();
+          if (!PLACEHOLDER_NAME.matcher (sPHName).matches ())
+            throw new PLScriptException ("Invalid placeholder name '" + sPHName + "'");
+          final String sPHValue = aPHAttrs.getString ("value");
+          aPHAttrs.checkAllOwnAttributesUsed ();
+          aPlaceholders.put ("${" + sPHName + "}", sPHValue != null ? sPHValue : "");
           break;
         }
         case "page-break":
@@ -1483,6 +1503,8 @@ final class PLScriptEvaluator
           break;
       }
     });
+    if (aPlaceholders.isNotEmpty ())
+      ret.setPreRenderContextCustomizer (aCtx -> aPlaceholders.forEach (aCtx::addPlaceholder));
     return ret;
   }
 
@@ -1524,6 +1546,39 @@ final class PLScriptEvaluator
     if (aEdgeDistance != null)
       ret.setEdgeDistance (aEdgeDistance.floatValue ());
     aAttrs.checkAllOwnAttributesUsed ();
+    return ret;
+  }
+
+  private void _addOutlineEntriesRecursive (@NonNull final IMicroElement aParent,
+                                            @NonNull final PLScriptScope aScope,
+                                            @NonNull final BiFunction <String, String, PLOutlineBuilder.Entry> aAdder)
+  {
+    _evalContent (aParent, aScope, m_aInterpreter.getDefaultTextProps (), (e, s, p) -> {
+      if (!"entry".equals (PLScriptXML.getLocalName (e)))
+        throw new PLScriptException ("Only <entry> is allowed in <" +
+                                     PLScriptXML.getLocalName (aParent) +
+                                     ">, but found <" +
+                                     PLScriptXML.getLocalName (e) +
+                                     ">");
+      final PLScriptAttributes aAttrs = _attrs (e, s, null);
+      final String sTitle = aAttrs.getRequiredString ("title");
+      final String sTarget = aAttrs.getString ("target");
+      aAttrs.checkAllOwnAttributesUsed ();
+      final PLOutlineBuilder.Entry aEntry = aAdder.apply (sTitle, sTarget);
+      _addOutlineEntriesRecursive (e, s, aEntry::addChild);
+    });
+  }
+
+  @NonNull
+  private PLOutlineBuilder _createOutline (@NonNull final IMicroElement aElement, @NonNull final PLScriptScope aScope)
+  {
+    final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
+    final Boolean aExpanded = aAttrs.getBoolean ("expanded");
+    aAttrs.checkAllOwnAttributesUsed ();
+    final PLOutlineBuilder ret = new PLOutlineBuilder ();
+    if (aExpanded != null)
+      ret.setInitiallyExpanded (aExpanded.booleanValue ());
+    _addOutlineEntriesRecursive (aElement, aScope, ret::addEntry);
     return ret;
   }
 
@@ -1578,6 +1633,19 @@ final class PLScriptEvaluator
       final Boolean aTagged = aAttrs.getBoolean ("tagged");
       if (aTagged != null)
         ret.setCreateTaggedPdf (aTagged.booleanValue ());
+      final Integer aLeadingPageCount = aAttrs.getInt ("leading-page-count");
+      if (aLeadingPageCount != null)
+        ret.setCustomLeadingPageCount (aLeadingPageCount.intValue ());
+      final Integer aTrailingPageCount = aAttrs.getInt ("trailing-page-count");
+      if (aTrailingPageCount != null)
+        ret.setCustomTrailingPageCount (aTrailingPageCount.intValue ());
+      final Integer aTotalPageCount = aAttrs.getInt ("total-page-count");
+      if (aTotalPageCount != null)
+      {
+        if (aLeadingPageCount != null || aTrailingPageCount != null)
+          throw new PLScriptException ("The attribute 'total-page-count' cannot be combined with 'leading-page-count' or 'trailing-page-count'");
+        ret.setCustomTotalPageCount (aTotalPageCount.intValue ());
+      }
       aAttrs.checkAllOwnAttributesUsed ();
     }
     catch (final PLScriptException ex)
@@ -1586,6 +1654,7 @@ final class PLScriptEvaluator
     }
 
     // Document level variables are global, so that macros see them
+    final Wrapper <PLOutlineBuilder> aOutline = new Wrapper <> ();
     _evalChildren (aRoot, m_aGlobalScope, aProps, (e, s, p) -> {
       final String sName = PLScriptXML.getLocalName (e);
       switch (sName)
@@ -1596,6 +1665,11 @@ final class PLScriptEvaluator
         case "watermark":
           ret.addWatermark (_createWatermark (e, s, p));
           break;
+        case "outline":
+          if (aOutline.isSet ())
+            throw new PLScriptException ("Only one <outline> is allowed");
+          aOutline.set (_createOutline (e, s));
+          break;
         case PLScript.ELEMENT_STYLE:
         case PLScript.ELEMENT_MACRO:
           if (e.getParent () != aRoot)
@@ -1603,7 +1677,7 @@ final class PLScriptEvaluator
           // Already handled when parsing
           break;
         default:
-          throw new PLScriptException ("Only <pageset>, <watermark>, <style>, <macro> and control elements are allowed in <document>, but found <" +
+          throw new PLScriptException ("Only <pageset>, <watermark>, <outline>, <style>, <macro> and control elements are allowed in <document>, but found <" +
                                        sName +
                                        ">");
       }
@@ -1611,6 +1685,15 @@ final class PLScriptEvaluator
 
     if (ret.getAllPageSets ().isEmpty ())
       throw PLScriptException.createForElement ("The document contains no <pageset>", PLScriptXML.getPath (aRoot), null);
+
+    final PLOutlineBuilder aOutlineBuilder = aOutline.get ();
+    if (aOutlineBuilder != null && aOutlineBuilder.hasEntries ())
+    {
+      // The builder records the positions of the referenced elements in all page sets
+      for (final PLPageSet aPageSet : ret.getAllPageSets ())
+        aPageSet.setRenderListener (aOutlineBuilder);
+      ret.setDocumentCustomizer (aOutlineBuilder);
+    }
     return ret;
   }
 }
