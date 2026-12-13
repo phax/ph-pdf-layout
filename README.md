@@ -304,7 +304,7 @@ v8.4.6 - work in progress
 * Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
 * Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
 * `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
-* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. See [docs/script-language.md](docs/script-language.md)
+* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. An XML Schema for editors is included. See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it

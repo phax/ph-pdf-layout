@@ -1,0 +1,862 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (C) 2026 Philip Helger (www.helger.com)
+    philip[at]helger[dot]com
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+            http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!--
+  XML Schema of the ph-pdf-layout script language, version 1.0.
+  The specification is docs/script-language.md.
+
+  The schema checks the element structure and the attribute names. All attribute values are strings,
+  because almost every attribute may contain a template like #{...}; the allowed values are documented
+  per attribute. The evaluation checks the values and more rules than the schema can express, e.g.
+  that text and elements are not mixed in one element.
+
+  Control elements (let, for-each, if, choose, call, slot) can be used in every content position, and
+  the content of for-each, if, when, otherwise and call depends on that position (e.g. rows in a table,
+  cells in a row). XML Schema 1.0 cannot express this, so their content and the content of macros is
+  validated "lax": the globally declared elements are checked, the elements of a specific position
+  (row, col, cell, item, entry and the page set elements) are not.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:com:helger:pdflayout:script:1.0"
+           targetNamespace="urn:com:helger:pdflayout:script:1.0"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified"
+           version="1.0">
+
+  <!-- Attribute groups -->
+
+  <xs:attributeGroup name="StyleAttrs">
+    <xs:attribute name="style" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Space separated IDs of named styles; their attributes are applied first.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="TextPropertyAttrs">
+    <xs:annotation>
+      <xs:documentation>Inherited text properties (section 7.1 of the specification).</xs:documentation>
+    </xs:annotation>
+    <xs:attribute name="font-family" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>A font family ID, e.g. helvetica, times, courier or the ID of a font-family declaration.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="font-weight" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>normal | bold</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="font-style" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>normal | italic</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="font-size" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The font size in points.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="color" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>A colour: #rgb, #rrggbb or a colour name.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="line-spacing" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The line spacing factor, e.g. 1.2.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="text-align" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>left | center | right | justify</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="align-to" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>available | text</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="PropsAttrs">
+    <xs:attributeGroup ref="StyleAttrs" />
+    <xs:attributeGroup ref="TextPropertyAttrs" />
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="RenderableAttrs">
+    <xs:attribute name="id" type="xs:string" />
+    <xs:attribute name="anchor" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The name of an anchor at this element, the target of internal links.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="alt-text" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The alternative text for tagged PDF.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="role" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The structure role for tagged PDF, e.g. H1, H2, P, Div, BlockQuote, Table, Figure.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="MarginAttrs">
+    <xs:attribute name="margin" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>1, 2 or 4 lengths like in CSS.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="margin-top" type="xs:string" />
+    <xs:attribute name="margin-right" type="xs:string" />
+    <xs:attribute name="margin-bottom" type="xs:string" />
+    <xs:attribute name="margin-left" type="xs:string" />
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="PaddingAttrs">
+    <xs:attribute name="padding" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>1, 2 or 4 lengths like in CSS.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="padding-top" type="xs:string" />
+    <xs:attribute name="padding-right" type="xs:string" />
+    <xs:attribute name="padding-bottom" type="xs:string" />
+    <xs:attribute name="padding-left" type="xs:string" />
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="BorderAttrs">
+    <xs:attribute name="border" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Width, colour and line style, e.g. "0.5 #808080 dashed".</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="border-top" type="xs:string" />
+    <xs:attribute name="border-right" type="xs:string" />
+    <xs:attribute name="border-bottom" type="xs:string" />
+    <xs:attribute name="border-left" type="xs:string" />
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="ElementAttrs">
+    <xs:annotation>
+      <xs:documentation>Box attributes (section 7.3 of the specification).</xs:documentation>
+    </xs:annotation>
+    <xs:attributeGroup ref="RenderableAttrs" />
+    <xs:attributeGroup ref="MarginAttrs" />
+    <xs:attributeGroup ref="PaddingAttrs" />
+    <xs:attributeGroup ref="BorderAttrs" />
+    <xs:attribute name="fill-color" type="xs:string" />
+    <xs:attribute name="min-width" type="xs:string" />
+    <xs:attribute name="min-height" type="xs:string" />
+    <xs:attribute name="max-width" type="xs:string" />
+    <xs:attribute name="max-height" type="xs:string" />
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="BlockAttrs">
+    <xs:attributeGroup ref="ElementAttrs" />
+    <xs:attribute name="h-align" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>left | center | right</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="v-align" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>top | middle | bottom</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="full-width" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Boolean.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="clip" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Boolean.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="SplitAttrs">
+    <xs:attribute name="splittable" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Boolean: whether the element may be split over pages.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="keep-together" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Keep the element on one page up to this height: a percentage of the page content height (e.g. 90%) or a length. Cannot be combined with splittable.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:attributeGroup>
+
+  <!-- Element groups -->
+
+  <xs:group name="ControlElements">
+    <xs:choice>
+      <xs:element ref="let" />
+      <xs:element ref="for-each" />
+      <xs:element ref="if" />
+      <xs:element ref="choose" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:group name="ContentElements">
+    <xs:choice>
+      <xs:element ref="text" />
+      <xs:element ref="richtext" />
+      <xs:element ref="richtext-blocks" />
+      <xs:element ref="box" />
+      <xs:element ref="vbox" />
+      <xs:element ref="hbox" />
+      <xs:element ref="table" />
+      <xs:element ref="list" />
+      <xs:element ref="image" />
+      <xs:element ref="link" />
+      <xs:element ref="internal-link" />
+      <xs:element ref="anchor" />
+      <xs:element ref="spacer" />
+      <xs:group ref="ControlElements" />
+    </xs:choice>
+  </xs:group>
+
+  <!-- Types -->
+
+  <xs:complexType name="AnyContentType" mixed="true">
+    <xs:annotation>
+      <xs:documentation>Content that depends on the position where it is used; validated lax.</xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:any namespace="##targetNamespace" processContents="lax" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="ItemContentType" mixed="true">
+    <xs:annotation>
+      <xs:documentation>Either text (a shortcut for a text element) or elements (stacked vertically if there are several). Text and elements cannot be mixed.</xs:documentation>
+    </xs:annotation>
+    <xs:group ref="ContentElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="TextContentType" mixed="true">
+    <xs:annotation>
+      <xs:documentation>Text with templates; br elements are line breaks.</xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element ref="br" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="ParamType">
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="default" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>An expression for the default value.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="required" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Boolean, default true if there is no default.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="LetType">
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="value" type="xs:string" use="required">
+      <xs:annotation>
+        <xs:documentation>An expression.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="PageFrameType" mixed="true">
+    <xs:annotation>
+      <xs:documentation>A page header or footer.</xs:documentation>
+    </xs:annotation>
+    <xs:complexContent>
+      <xs:extension base="ItemContentType">
+        <xs:attributeGroup ref="PropsAttrs" />
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="OutlineEntryType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="entry" type="OutlineEntryType" />
+      <xs:group ref="ControlElements" />
+    </xs:choice>
+    <xs:attributeGroup ref="StyleAttrs" />
+    <xs:attribute name="title" type="xs:string" use="required" />
+    <xs:attribute name="target" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>The name of the anchor the entry jumps to.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <!-- Document level -->
+
+  <xs:element name="document">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element ref="param" />
+        <xs:element ref="style" />
+        <xs:element ref="macro" />
+        <xs:element ref="function" />
+        <xs:element ref="font-family" />
+        <xs:element ref="pageset" />
+        <xs:element ref="watermark" />
+        <xs:element ref="outline" />
+        <xs:group ref="ControlElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attribute name="version" use="required">
+        <xs:annotation>
+          <xs:documentation>The version of the script language.</xs:documentation>
+        </xs:annotation>
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="1.0" />
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="locale" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>A BCP 47 language tag for formatting, e.g. de-AT.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="title" type="xs:string" />
+      <xs:attribute name="author" type="xs:string" />
+      <xs:attribute name="creator" type="xs:string" />
+      <xs:attribute name="subject" type="xs:string" />
+      <xs:attribute name="keywords" type="xs:string" />
+      <xs:attribute name="language" type="xs:string" />
+      <xs:attribute name="compress" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Boolean.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="tagged" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Boolean: create a tagged PDF.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="leading-page-count" type="xs:string" />
+      <xs:attribute name="trailing-page-count" type="xs:string" />
+      <xs:attribute name="total-page-count" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="style">
+    <xs:annotation>
+      <xs:documentation>A named style: any attributes of the elements that use it.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required" />
+      <xs:attribute name="extends" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Space separated IDs of the styles this style is based on.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:anyAttribute processContents="skip" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="macro">
+    <xs:annotation>
+      <xs:documentation>A reusable fragment: param elements first, then the content.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="AnyContentType">
+          <xs:attribute name="name" type="xs:string" use="required" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="function">
+    <xs:annotation>
+      <xs:documentation>A function that returns a value: param elements, then let elements, then one return element.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element ref="param" minOccurs="0" maxOccurs="unbounded" />
+        <xs:element ref="let" minOccurs="0" maxOccurs="unbounded" />
+        <xs:element name="return">
+          <xs:complexType>
+            <xs:attribute name="value" type="xs:string" use="required" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="name" type="xs:string" use="required" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="font-family">
+    <xs:annotation>
+      <xs:documentation>A font family with fallbacks like in CSS. Expressions are not evaluated.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required" />
+      <xs:attribute name="fonts" type="xs:string" use="required">
+        <xs:annotation>
+          <xs:documentation>Comma separated font names; the first available one is used.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="hhea-line-height" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Boolean.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="watermark">
+    <xs:complexType>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attribute name="text" type="xs:string" use="required" />
+      <xs:attribute name="opacity" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Between 0 and 1.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="rotation" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>In degrees.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="position" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>center | top | bottom | bottom-right</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="edge-distance" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="outline">
+    <xs:annotation>
+      <xs:documentation>The bookmarks of the PDF.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="entry" type="OutlineEntryType" />
+        <xs:group ref="ControlElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="StyleAttrs" />
+      <xs:attribute name="expanded" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>Boolean.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="pageset">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="header" type="PageFrameType" />
+        <xs:element name="footer" type="PageFrameType" />
+        <xs:element name="first-page-header" type="PageFrameType" />
+        <xs:element name="first-page-footer" type="PageFrameType" />
+        <xs:element name="placeholder">
+          <xs:complexType>
+            <xs:attributeGroup ref="StyleAttrs" />
+            <xs:attribute name="name" type="xs:string" use="required" />
+            <xs:attribute name="value" type="xs:string" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="page-break">
+          <xs:complexType>
+            <xs:attributeGroup ref="StyleAttrs" />
+            <xs:attribute name="force" type="xs:string">
+              <xs:annotation>
+                <xs:documentation>Boolean.</xs:documentation>
+              </xs:annotation>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+        <xs:group ref="ContentElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="MarginAttrs" />
+      <xs:attributeGroup ref="PaddingAttrs" />
+      <xs:attributeGroup ref="BorderAttrs" />
+      <xs:attribute name="fill-color" type="xs:string" />
+      <xs:attribute name="size" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>A page size like A4 or LETTER.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="orientation" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>portrait | landscape</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="width" type="xs:string" />
+      <xs:attribute name="height" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Content elements -->
+
+  <xs:element name="br">
+    <xs:complexType />
+  </xs:element>
+
+  <xs:element name="text">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="TextContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="ElementAttrs" />
+          <xs:attributeGroup ref="SplitAttrs" />
+          <xs:attribute name="max-rows" type="xs:string" />
+          <xs:attribute name="replace-placeholders" type="xs:string">
+            <xs:annotation>
+              <xs:documentation>Boolean: replace placeholders like ${total-page-number} when rendering.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="border-radius" type="xs:string" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="richtext">
+    <xs:annotation>
+      <xs:documentation>Text with markup; values of templates are escaped.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="TextContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="ElementAttrs" />
+          <xs:attributeGroup ref="SplitAttrs" />
+          <xs:attribute name="replace-placeholders" type="xs:string" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="richtext-blocks">
+    <xs:annotation>
+      <xs:documentation>Rich text markup with paragraphs and list markers per line.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="TextContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="RenderableAttrs" />
+          <xs:attribute name="splittable" type="xs:string" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="box">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="ItemContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="BlockAttrs" />
+          <xs:attributeGroup ref="SplitAttrs" />
+          <xs:attribute name="border-radius" type="xs:string" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="vbox">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="row">
+          <xs:complexType mixed="true">
+            <xs:complexContent>
+              <xs:extension base="ItemContentType">
+                <xs:attributeGroup ref="PropsAttrs" />
+                <xs:attribute name="height" type="xs:string" />
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:element>
+        <xs:group ref="ContentElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="RenderableAttrs" />
+      <xs:attributeGroup ref="SplitAttrs" />
+      <xs:attribute name="header-rows" type="xs:string" />
+      <xs:attribute name="full-width" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="hbox">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="col">
+          <xs:complexType mixed="true">
+            <xs:complexContent>
+              <xs:extension base="ItemContentType">
+                <xs:attributeGroup ref="PropsAttrs" />
+                <xs:attribute name="width" type="xs:string">
+                  <xs:annotation>
+                    <xs:documentation>A length, a percentage, * or auto.</xs:documentation>
+                  </xs:annotation>
+                </xs:attribute>
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:element>
+        <xs:group ref="ContentElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="RenderableAttrs" />
+      <xs:attributeGroup ref="SplitAttrs" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="table">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="row">
+          <xs:complexType>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <xs:element name="cell">
+                <xs:complexType mixed="true">
+                  <xs:complexContent>
+                    <xs:extension base="ItemContentType">
+                      <xs:attributeGroup ref="PropsAttrs" />
+                      <xs:attributeGroup ref="BlockAttrs" />
+                      <xs:attribute name="colspan" type="xs:string" />
+                    </xs:extension>
+                  </xs:complexContent>
+                </xs:complexType>
+              </xs:element>
+              <xs:group ref="ControlElements" />
+            </xs:choice>
+            <xs:attributeGroup ref="PropsAttrs" />
+            <xs:attributeGroup ref="SplitAttrs" />
+            <xs:attribute name="height" type="xs:string" />
+            <xs:attributeGroup ref="MarginAttrs" />
+            <xs:attributeGroup ref="PaddingAttrs" />
+            <xs:attributeGroup ref="BorderAttrs" />
+            <xs:attribute name="fill-color" type="xs:string" />
+            <xs:attribute name="h-align" type="xs:string" />
+            <xs:attribute name="v-align" type="xs:string" />
+          </xs:complexType>
+        </xs:element>
+        <xs:group ref="ControlElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="RenderableAttrs" />
+      <xs:attributeGroup ref="MarginAttrs" />
+      <xs:attribute name="widths" type="xs:string" use="required">
+        <xs:annotation>
+          <xs:documentation>Space separated column widths: lengths, percentages, * or auto.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="header-rows" type="xs:string" />
+      <xs:attribute name="splittable" type="xs:string" />
+      <xs:attribute name="grid" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>A grid type of EPLTableGridType, e.g. full.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="grid-style" type="xs:string" />
+      <xs:attribute name="grid-range" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>"first-row last-row first-column last-column", 0-based and inclusive; negative values count from the end.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="list">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="item">
+          <xs:complexType mixed="true">
+            <xs:complexContent>
+              <xs:extension base="ItemContentType">
+                <xs:attributeGroup ref="PropsAttrs" />
+                <xs:attribute name="marker" type="xs:string" />
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:element>
+        <xs:group ref="ControlElements" />
+      </xs:choice>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="RenderableAttrs" />
+      <xs:attribute name="type" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>bullet | decimal | lower-alpha | upper-alpha | text | circle</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="marker" type="xs:string" />
+      <xs:attribute name="rich-marker" type="xs:string" />
+      <xs:attribute name="marker-width" type="xs:string" />
+      <xs:attribute name="splittable" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="image">
+    <xs:complexType>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attributeGroup ref="ElementAttrs" />
+      <xs:attribute name="src" type="xs:string" use="required">
+        <xs:annotation>
+          <xs:documentation>A data URL or a path for the resource resolver, e.g. classpath:images/logo.png.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="width" type="xs:string" />
+      <xs:attribute name="height" type="xs:string" />
+      <xs:attribute name="fit" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>fill | contain | scale-down</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="encoding" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>original | jpeg | lossless</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="link">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="ItemContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="ElementAttrs" />
+          <xs:attribute name="href" type="xs:string" use="required" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="internal-link">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="ItemContentType">
+          <xs:attributeGroup ref="PropsAttrs" />
+          <xs:attributeGroup ref="ElementAttrs" />
+          <xs:attribute name="target" type="xs:string" use="required" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="anchor">
+    <xs:complexType>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attribute name="name" type="xs:string" use="required" />
+      <xs:attribute name="id" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="spacer">
+    <xs:complexType>
+      <xs:attributeGroup ref="PropsAttrs" />
+      <xs:attribute name="width" type="xs:string" />
+      <xs:attribute name="height" type="xs:string" />
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Control elements -->
+
+  <xs:element name="let" type="LetType" />
+
+  <xs:element name="param" type="ParamType">
+    <xs:annotation>
+      <xs:documentation>A parameter of the document, a macro or a function: a value from the data or an argument, or the default.</xs:documentation>
+    </xs:annotation>
+  </xs:element>
+
+  <xs:element name="for-each">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="AnyContentType">
+          <xs:attribute name="var" type="xs:string" use="required" />
+          <xs:attribute name="in" type="xs:string" use="required">
+            <xs:annotation>
+              <xs:documentation>An expression for a list or a map.</xs:documentation>
+            </xs:annotation>
+          </xs:attribute>
+          <xs:attribute name="index" type="xs:string" />
+          <xs:attribute name="status" type="xs:string" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="if">
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="AnyContentType">
+          <xs:attribute name="test" type="xs:string" use="required" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="choose">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="when" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType mixed="true">
+            <xs:complexContent>
+              <xs:extension base="AnyContentType">
+                <xs:attribute name="test" type="xs:string" use="required" />
+              </xs:extension>
+            </xs:complexContent>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="otherwise" type="AnyContentType" minOccurs="0" />
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="call">
+    <xs:annotation>
+      <xs:documentation>Call a macro; the other attributes are the arguments, the content is the slot content.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType mixed="true">
+      <xs:complexContent>
+        <xs:extension base="AnyContentType">
+          <xs:attribute name="macro" type="xs:string" use="required" />
+          <xs:anyAttribute processContents="skip" />
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="slot">
+    <xs:annotation>
+      <xs:documentation>Inside a macro: the content of the calling call element.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType />
+  </xs:element>
+</xs:schema>

@@ -75,6 +75,11 @@ aPDF.renderTo (new File ("invoice.pdf"));
   output of existing scripts only applies to scripts that declare the version introducing it, so
   existing scripts keep their output. An unknown version is an error. The value is a literal, not
   an expression.
+* XML Schema: `schemas/ph-pdf-layout-script-1.0.xsd` in the jar (`CPLScriptXSD.getXSD_1_0 ()`),
+  for editor support. It checks the element structure and the attribute names; all attribute values
+  are strings, as they may contain templates. The content of control elements and macros is only
+  checked "lax", because it depends on the position where it is used. Scripts are not validated
+  against it when they are parsed; the evaluation checks more than the schema can express.
 * All element and attribute names are lower case, words separated by `-`.
 * Unknown elements and unknown attributes on an element are errors (typo protection). Attributes
   that come from a style are not checked, because a style can be shared by different element types.
@@ -696,6 +701,7 @@ with the expression of the result. Conditions are written with `?:`.
 | `IPLScriptFunction` | custom function: `Object apply (IPLExpressionContext aCtx, List <Object> aArgs)`; the context provides the locale and the clock. Registered with `registerFunction`; built-in functions cannot be replaced |
 | `IPLScriptResourceResolver` | resolves `<image src>`; `createDefault (File)` (restricted, the default of the interpreter) and `createUnrestricted (File)` |
 | `PLScriptException` | all script errors, with the element path |
+| `CPLScriptXSD` | the XML Schema of the script language for editors |
 
 Placeholders that are calculated from the page numbers are not evaluated by the script: the
 script passes them through, and the rendering engine replaces them in texts with
@@ -783,7 +789,6 @@ Further rules:
 
 ## 13. Not in the prototype / future work
 
-* XSD for editor support and validation before evaluation.
 * PDF/A, associated files.
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
