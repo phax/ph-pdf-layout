@@ -42,6 +42,7 @@ import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
 import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -282,6 +283,16 @@ public final class PLScriptInterpreterTest
   }
 
   @Test
+  public void testValueWhitespaceIsKept ()
+  {
+    // Literal whitespace is normalised, whitespace of values is kept
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<text>\n   Start:  #{v}  \n</text>")),
+                                                                        Map.of ("v", "a\n  b \n"));
+    final PLText aText = (PLText) aPDF.getAllPageSets ().getFirstOrNull ().getAllElements ().getFirstOrNull ();
+    assertEquals ("Start: a\n  b \n", aText.getText ());
+  }
+
+  @Test
   public void testEscapeMarkup ()
   {
     final String sOriginal = "a*b**c__d_e`f~~g~h{color:#ff0000}i\\j\\*k{_}";
@@ -345,6 +356,27 @@ public final class PLScriptInterpreterTest
                   "><macro name='m'><call macro='m' /></macro><pageset><call macro='m' /></pageset></document>",
                   null,
                   "Maximum macro nesting depth",
+                  null);
+    _assertError (_doc ("<list><item marker='x'>a</item></list>"), null, "not allowed in a list of the type 'bullet'", null);
+    _assertError (_doc ("<list type='circle'><item marker='x'>a</item></list>"),
+                  null,
+                  "not allowed in a list of the type 'circle'",
+                  null);
+    _assertError (_doc ("<table widths='*' grid='full' grid-range='0 5 0 0'><row><cell>a</cell></row></table>"),
+                  null,
+                  "out of range",
+                  null);
+    _assertError (_doc ("<table widths='*' grid='full' grid-range='0 0'><row><cell>a</cell></row></table>"),
+                  null,
+                  "four numbers are required",
+                  null);
+    _assertError (_doc ("<table widths='*' grid-range='0 0 0 0'><row><cell>a</cell></row></table>"),
+                  null,
+                  "require the attribute 'grid'",
+                  null);
+    _assertError (_doc ("<image src='classpath:images/test1.png' encoding='original' />"),
+                  null,
+                  "only supported for JPEG images",
                   null);
     _assertError ("<document " + NS + "><text>x</text></document>", null, "Only <pageset>", null);
     _assertError ("<document " + NS + " />", null, "no <pageset>", null);

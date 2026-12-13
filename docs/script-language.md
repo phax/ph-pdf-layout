@@ -359,12 +359,12 @@ All renderable elements accept `id`, `anchor` (target name for internal links) a
 | `<box>` | `PLBox` | `splittable`, `border-radius` | one item (several are stacked in a vbox) or text |
 | `<vbox>` | `PLVBox` | `header-rows`, `splittable`, `full-width` | `<row height>` or content elements |
 | `<hbox>` | `PLHBox` | `splittable` | `<col width>` (default `*`) or content elements |
-| `<table>` | `PLTable` | `widths` (required), `header-rows`, `splittable`, `grid`, `grid-style`, `margin*` | `<row>` |
+| `<table>` | `PLTable` | `widths` (required), `header-rows`, `splittable`, `grid`, `grid-style`, `grid-range`, `margin*` | `<row>` |
 | `<row>` (table) | `PLTableRow` | `height`, `fill-color`, `border`, `padding`, `margin` (applied to all cells) | `<cell>` |
 | `<cell>` | `PLTableCell` | `colspan` | one item or text |
 | `<list>` | `PLBulletPointList` | `type`, `marker`, `marker-width`, `splittable` | `<item>` |
-| `<item>` | list item | | one item or text |
-| `<image>` | `PLImage` | `src`, `width`, `height` | - |
+| `<item>` | list item | `marker` | one item or text |
+| `<image>` | `PLImage`, `PLStreamImage` | `src`, `width`, `height`, `encoding` | - |
 | `<link>` | `PLExternalLink` | `href` | one item or text |
 | `<internal-link>` | `PLInternalLink` | `target` | one item or text |
 | `<anchor>` | `PLAnchor` | `name` | - |
@@ -375,7 +375,8 @@ Notes:
 
 * **Text normalisation.** In `<text>`, whitespace (including line breaks) in the literal parts of
   the content is collapsed to single spaces and each line is trimmed, like HTML. `<br/>` produces a
-  line break. Values of expressions are inserted unchanged.
+  line break. Values of expressions are inserted unchanged: their line breaks, leading and trailing
+  spaces are kept, so indented lines of data stay indented.
 * **Text alignment.** ph-pdf-layout aligns the lines of a text only relative to the widest line
   of that text. With the default `align-to="available"`, a text with `text-align` `center` or
   `right` is therefore wrapped in a full width `PLBox` with the same `h-align`, so that it is placed
@@ -395,17 +396,26 @@ Notes:
   Mixing text and elements is an error: wrap the text in `<text>`.
 * **Empty items.** A vbox `<row>` without content is omitted, a `<col>` without content is a
   horizontal gap of the column width, and an empty `<cell>` or `<item>` stays empty.
-* **Lists.** `type` is `bullet` (default), `decimal` (`1.`), `lower-alpha` (`a.`), `upper-alpha`
-  (`A.`) or `text` (the `marker` attribute is used for every item). `marker-width` defaults to
-  `15`. Nested lists are simply `<list>` inside `<item>`.
+* **Lists.** `type` is `bullet` (default, a filled dot), `circle` (an empty dot), `decimal` (`1.`),
+  `lower-alpha` (`a.`), `upper-alpha` (`A.`) or `text` (the `marker` attribute of the list is used
+  for every item). The size of the dots is the font size of the list. In all types except `bullet`
+  and `circle`, an `<item>` may have its own `marker`, which replaces the marker of the type for this
+  item, e.g. `<item marker="[#{s.number}.)">`. `marker-width` defaults to `15`. Nested lists are
+  simply `<list>` inside `<item>`.
 * **Column spans.** ph-pdf-layout only supports `colspan` greater than 1 if all columns of the
   table use the same width type (all `*`, all percentages or all absolute).
 * **Table grid.** `grid` is one of the `EPLTableGridType` IDs: `none`, `full`, `full_no_border`,
   `outer`, `horz_all`, `horz_outer_border`, `horz_no_border`, `vert_all`, `vert_outer_border`,
-  `vert_no_border`. It is applied after all rows exist.
+  `vert_no_border`. It is applied after all rows exist. `grid-range` limits the grid to the cells
+  `"first-row last-row first-column last-column"` (0-based, inclusive); negative values count from
+  the end, so `grid-range="1 -2 1 -2"` leaves out the outermost rows and columns.
 * **Images.** `src` is resolved by the interpreter's resource resolver: `classpath:` prefix for the
   class path, otherwise a file relative to the configured base directory. If only one of `width`
   and `height` is given, the aspect ratio is kept; without both, the image's pixel size is used.
+  `encoding` defines how the image is embedded: `original` embeds the bytes of a JPEG file
+  unchanged (`PLStreamImage`), `jpeg` decodes the image and encodes it again as JPEG, `lossless`
+  embeds it without loss (keeps transparency). The default is `original` for JPEG files and
+  `lossless` for all other formats.
 
 ## 9. Control flow
 
@@ -524,8 +534,7 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 * XSD for editor support and validation before evaluation.
 * Custom fonts declared in the script (`<font-family>` with font resources).
 * PDF/A, associated files, outlines, tagged PDF structure roles.
-* Stream images (`PLStreamImage`), `PLRichTextBlocks`, custom page set placeholders, page count
-  overrides, grids on cell ranges.
+* `PLRichTextBlocks`, custom page set placeholders, page count overrides.
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
 * A compact non-XML syntax as a second front end on the same element model.
