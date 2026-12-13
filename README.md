@@ -322,26 +322,37 @@ Why: placeholders in the text had to be searched in every text, so a value from 
 
 # News and Noteworthy
 
-v8.5.0 - work in progress
+v8.5.0 - 2026-12-13
 * Requires at least ph-commons 12.9.2
 * If a `PLTable` without header rows is split over pages, the first row on the next page gets the top border of the first table row, if it has no top border itself.
-  So far the continued table had no top border when a grid like `EPLTableGridType.FULL` was applied. See [#30](https://github.com/phax/ph-pdf-layout/issues/30)
+  So far the continued table had no top border when a grid like `EPLTableGridType.FULL` was applied.
+  See [#30](https://github.com/phax/ph-pdf-layout/issues/30)
 * An element that does not fit onto an empty page is now split, even if it or its content is not vertically splittable (`setVertSplittable(false)`).
-  So far this failed with "The value of 'StartTop' must be >= 0!", e.g. for a table row with a very long text. See [#43](https://github.com/phax/ph-pdf-layout/issues/43)
-* Added `IPLSplittableObject.splitElementVert(float, float, boolean)` for the forced splitting. The default implementation ignores the forced mode
-* Added the public constants `PLConfig.BUILD_VERSION` and `PLConfig.BUILD_TIMESTAMP`. The constant `PLConfig.PROJECT_VERSION` is deprecated for removal
+  So far this failed with "The value of 'StartTop' must be >= 0!", e.g. for a table row with a very long text.
+  See [#43](https://github.com/phax/ph-pdf-layout/issues/43)
+* Added `IPLSplittableObject.splitElementVert(float, float, boolean)` for the forced splitting.
+  The default implementation ignores the forced mode
+* Added the public constants `PLConfig.BUILD_VERSION` and `PLConfig.BUILD_TIMESTAMP`.
+  The constant `PLConfig.PROJECT_VERSION` is deprecated for removal
 * `PLConfig` now reads the version via `BuildVersionInfo` from ph-commons
-* `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
+* `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border.
+  So far they were ignored, while the space for border and padding was reserved
 * Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
 * Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
 * `ph-pdf-layout-richtext`: a backslash before a line prefix of `PLRichTextBlocks` (e.g. `\-+`) makes the line plain text; added `PLRichTextBlocks.escapeLineMarkers` for untrusted text
-* **Placeholders are now parts of a text** instead of `${...}` inside the text. This is a breaking change, see [Migration to v8.5.0](#migration-to-v850).
+* **Placeholders are now parts of a text** instead of `${...}` inside the text.
+  This is a breaking change, see [Migration to v8.5.0](#migration-to-v850).
   `PLText` got `addText`, `addPlaceholder (EPLPlaceholder)` and `addPlaceholder (String)` (custom placeholders); `ph-pdf-layout-richtext` got `PLRichTextRun.createPlaceholder` and the markup token `{placeholder:name}`.
   Placeholders are always replaced, also in texts that are split over pages (so far the following pages showed the width estimate, e.g. `XX`), and text can never become a placeholder.
   `setReplacePlaceholder` of `PLText` and `PLRichText` is deprecated and does nothing; `${...}` in a text is plain text
 * Added `LoadedFont.getFitToWidth` with special code points that are measured with the width of a replacement text
-* `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
-* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. An XML Schema for editors is included. See [docs/script-language.md](docs/script-language.md)
+* `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`.
+  So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs.
+  Internal anchors (`#name`) are not affected
+* New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`.
+  It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times.
+  An XML Schema for editors is included.
+  See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it
