@@ -33,14 +33,18 @@ import javax.imageio.ImageIO;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.streamprovider.ByteArrayInputStreamProvider;
 import com.helger.base.wrapper.Wrapper;
 import com.helger.collection.commons.CommonsArrayList;
+import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
+import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.PageLayoutPDF;
@@ -77,6 +81,7 @@ import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.render.PLOutlineBuilder;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
+import com.helger.pdflayout.richtext.run.PLFontFamily;
 import com.helger.pdflayout.script.expr.PLRawMarkup;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLScriptValues;
@@ -108,6 +113,9 @@ final class PLScriptEvaluator
   /** Maximum nesting depth of macro calls */
   static final int MAX_MACRO_DEPTH = 64;
 
+  /** The font family used if no font of a <code>&lt;font-family&gt;</code> declaration is available */
+  static final String FALLBACK_FONT_FAMILY = PLScriptTextProps.DEFAULT_FONT_FAMILY;
+  private static final Logger LOGGER = LoggerFactory.getLogger (PLScriptEvaluator.class);
   private static final Pattern WHITESPACE = Pattern.compile ("\\s+");
   private static final Pattern HORZ_WHITESPACE = Pattern.compile ("[ \\t\\x0B\\f]+");
   private static final Pattern LINE_BREAK = Pattern.compile ("\\r\\n?");
@@ -146,6 +154,8 @@ final class PLScriptEvaluator
   private final PLScriptInterpreter m_aInterpreter;
   private PLScriptScope m_aGlobalScope;
   private int m_nMacroDepth;
+  /** The font families declared in the script */
+  private final ICommonsMap <String, PLFontFamily> m_aScriptFontFamilies = new CommonsHashMap <> ();
 
   PLScriptEvaluator (@NonNull final PLScript aScript, @NonNull final PLScriptInterpreter aInterpreter)
   {
@@ -161,10 +171,54 @@ final class PLScriptEvaluator
     return new PLScriptAttributes (m_aScript, aElement, aScope, aDefaults);
   }
 
+  /**
+   * @return The font family declared in the script or registered in the interpreter, or
+   *         <code>null</code>.
+   */
+  @Nullable
+  private PLFontFamily _getFontFamily (@Nullable final String sName)
+  {
+    final PLFontFamily ret = m_aScriptFontFamilies.get (sName);
+    return ret != null ? ret : m_aInterpreter.getFontFamily (sName);
+  }
+
+  /**
+   * Resolve the <code>&lt;font-family&gt;</code> declarations in document order: the first
+   * available candidate is used - a known font family (also declared before) or the name of a font
+   * on the class path. If none is available, {@link #FALLBACK_FONT_FAMILY} is used, like in CSS.
+   */
+  private void _resolveFontFamilies ()
+  {
+    for (final PLScript.FontFamilyDecl aDecl : m_aScript.getAllFontFamilies ())
+    {
+      PLFontFamily aFamily = null;
+      for (final String sCandidate : aDecl.getAllCandidates ())
+      {
+        aFamily = _getFontFamily (sCandidate);
+        if (aFamily == null)
+          aFamily = m_aInterpreter.getFontResourceFamily (sCandidate, aDecl.isHheaLineHeight ());
+        if (aFamily != null)
+          break;
+      }
+      if (aFamily == null)
+      {
+        LOGGER.warn ("None of the fonts " +
+                     aDecl.getAllCandidates () +
+                     " of the font family '" +
+                     aDecl.getID () +
+                     "' is available - using '" +
+                     FALLBACK_FONT_FAMILY +
+                     "' instead");
+        aFamily = m_aInterpreter.getFontFamily (FALLBACK_FONT_FAMILY);
+      }
+      m_aScriptFontFamilies.put (aDecl.getID (), aFamily);
+    }
+  }
+
   @NonNull
   private PLScriptTextProps _derive (@NonNull final PLScriptTextProps aProps, @NonNull final PLScriptAttributes aAttrs)
   {
-    return aProps.getDerived (aAttrs, m_aInterpreter::getFontFamily);
+    return aProps.getDerived (aAttrs, this::_getFontFamily);
   }
 
   private static void _checkControlAttrs (@NonNull final IMicroElement aElement, @NonNull final String... aAllowed)
@@ -1343,19 +1397,29 @@ final class PLScriptEvaluator
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     _derive (aParentProps, aAttrs);
     final String sSrc = aAttrs.getRequiredString ("src");
-    final IReadableResource aRes = m_aInterpreter.getResourceResolver ().getResource (sSrc);
-    if (aRes == null || !aRes.exists ())
-      throw new PLScriptException ("The image '" + sSrc + "' was not found");
     final byte [] aBytes;
-    try (final InputStream aIS = aRes.getInputStream ())
+    final boolean bDataURL = PLScriptDataURL.isDataURL (sSrc);
+    final String sSrcDisplay = bDataURL ? PLScriptDataURL.getShortened (sSrc) : sSrc;
+    if (bDataURL)
     {
-      if (aIS == null)
-        throw new PLScriptException ("The image '" + sSrc + "' cannot be opened");
-      aBytes = aIS.readAllBytes ();
+      // The image is contained in the script or the data
+      aBytes = PLScriptDataURL.getDecodedContent (sSrc);
     }
-    catch (final IOException ex)
+    else
     {
-      throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+      final IReadableResource aRes = m_aInterpreter.getResourceResolver ().getResource (sSrc);
+      if (aRes == null || !aRes.exists ())
+        throw new PLScriptException ("The image '" + sSrc + "' was not found");
+      try (final InputStream aIS = aRes.getInputStream ())
+      {
+        if (aIS == null)
+          throw new PLScriptException ("The image '" + sSrc + "' cannot be opened");
+        aBytes = aIS.readAllBytes ();
+      }
+      catch (final IOException ex)
+      {
+        throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+      }
     }
     final BufferedImage aImage;
     try
@@ -1364,10 +1428,10 @@ final class PLScriptEvaluator
     }
     catch (final IOException ex)
     {
-      throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+      throw new PLScriptException ("Failed to read the image '" + sSrcDisplay + "'", ex);
     }
     if (aImage == null)
-      throw new PLScriptException ("The image format of '" + sSrc + "' is not supported");
+      throw new PLScriptException ("The image format of '" + sSrcDisplay + "' is not supported");
 
     final boolean bJpeg = _isJpeg (aBytes);
     final String sEncoding = aAttrs.getString ("encoding");
@@ -1378,7 +1442,7 @@ final class PLScriptEvaluator
                                                                                 "lossless");
     if (nEncoding == 0 && !bJpeg)
       throw new PLScriptException ("The encoding 'original' is only supported for JPEG images, but '" +
-                                   sSrc +
+                                   sSrcDisplay +
                                    "' is no JPEG image");
 
     final Float aWidth = aAttrs.getLength ("width");
@@ -1735,6 +1799,7 @@ final class PLScriptEvaluator
                                                m_aInterpreter.getClock ());
     if (aData != null)
       aData.forEach (m_aGlobalScope::define);
+    _resolveFontFamilies ();
 
     final IMicroElement aRoot = m_aScript.getRootElement ();
     final PageLayoutPDF ret = new PageLayoutPDF ();
@@ -1810,12 +1875,13 @@ final class PLScriptEvaluator
           break;
         case PLScript.ELEMENT_STYLE:
         case PLScript.ELEMENT_MACRO:
+        case PLScript.ELEMENT_FONT_FAMILY:
           if (e.getParent () != aRoot)
             throw new PLScriptException ("<" + sName + "> is only allowed directly in <document>");
           // Already handled when parsing
           break;
         default:
-          throw new PLScriptException ("Only <pageset>, <watermark>, <outline>, <style>, <macro> and control elements are allowed in <document>, but found <" +
+          throw new PLScriptException ("Only <pageset>, <watermark>, <outline>, <style>, <macro>, <font-family> and control elements are allowed in <document>, but found <" +
                                        sName +
                                        ">");
       }

@@ -160,18 +160,43 @@ primary   := number | string | 'true' | 'false' | 'null'
 | `empty(x)` | true for null, `""`, empty list or map |
 | `default(x, y)` | `x` unless it is null or `""`, else `y` |
 | `str(x)` | string form |
-| `upper(s)`, `lower(s)`, `trim(s)` | string operations |
+| `upper(s)`, `lower(s)`, `trim(s)`, `capitalize(s)` | string operations (`capitalize` makes the first character upper case) |
 | `concat(a, b, ...)` | string concatenation |
 | `repeat(s, n)` | `s` repeated `n` times |
+| `substring(s, start)`, `substring(s, start, end)` | part of `s` from `start` (inclusive) to `end` (exclusive); negative values count from the end, values outside of `s` are limited to it |
+| `indexOf(s, x)`, `lastIndexOf(s, x)` | position of the first or last occurrence of `x`, `-1` if not contained |
+| `startsWith(s, x)`, `endsWith(s, x)` | true if `s` starts or ends with `x` |
+| `replace(s, x, y)` | replaces all occurrences of the text `x` with `y` |
+| `replaceRegex(s, regex, y)` | replaces all matches of a Java regular expression; `y` may refer to groups as `$1` |
+| `matches(s, regex)` | true if the whole of `s` matches the Java regular expression |
+| `split(s, sep)` | list of the parts of `s` separated by the text `sep`; an empty string gives an empty list |
+| `padLeft(s, n)`, `padLeft(s, n, c)`, `padRight(...)` | `s` filled up to `n` characters with `c` (default space), e.g. `padLeft(42, 5, '0')` gives `00042` |
+| `truncate(s, n)`, `truncate(s, n, suffix)` | `s` shortened to at most `n` characters including the suffix (default `…`) |
 | `join(list, sep)` | joins the string forms |
 | `contains(x, y)` | list contains element, map contains key, string contains substring |
 | `keys(map)` | list of keys |
 | `entries(map)` | list of `{key, value}` maps |
 | `range(from, to)` | list of integers from `from` (inclusive) to `to` (exclusive) |
 | `sum(list)`, `sum(list, 'field')` | sum of the numbers, or of one field of a list of maps |
-| `round(x, scale)` | rounding half up |
+| `round(x)`, `round(x, scale)`, `round(x, scale, mode)` | `x` rounded to `scale` decimals (default 0) |
+| `roundTo(x, increment)`, `roundTo(x, increment, mode)` | `x` rounded to a multiple of `increment`, e.g. `roundTo(12.37, 0.05)` gives `12.35` (cash rounding) |
+| `floor(x)`, `floor(x, scale)`, `ceil(x)`, `ceil(x, scale)` | rounded down or up (towards negative or positive infinity) |
+| `abs(x)` | absolute value |
+| `min(a, b, ...)`, `max(a, b, ...)`, `min(list)`, `max(list)` | smallest or largest number; null values are ignored, null if there is none |
+| `pow(x, n)` | `x` to the power of the integer `n` (-999 to 999) |
+| `sqrt(x)` | square root |
 | `alpha(n)` | 0-based index as letters: `a` ... `z`, `aa`, ... |
 | `raw(s)` | marks a string as rich text markup, so it is not escaped (see `<richtext>`) |
+
+The rounding `mode` is one of `half-up` (the default), `half-down`, `half-even` (banker's
+rounding), `up` (away from zero), `down` (towards zero), `ceiling` and `floor`, like
+`java.math.RoundingMode` (case insensitive, `-` or `_`). The functions for numbers return null if
+the number is null. All calculations use `BigDecimal` with a precision of 16 digits.
+
+```
+#{round(net * rate / 100, 2, 'half-even')}
+#{formatNumber(roundTo(total, 0.05), '#,##0.00')}
+```
 
 ### 4.4 Locale based formatting
 
@@ -247,6 +272,7 @@ are rejected. Use percentages for weighted columns.
 document
 ├── style*                 named styles
 ├── macro*                 reusable fragments
+├── font-family*           fonts from the class path, with fallbacks
 ├── let*                   global variables
 ├── watermark*             drawn on every page of the document
 ├── outline?               PDF bookmarks
@@ -267,6 +293,30 @@ document
 | `leading-page-count`, `trailing-page-count` | number of pages that are prepended or appended to the PDF later; the total page placeholders take them into account |
 | `total-page-count` | a fixed value for the total page count; cannot be combined with the two attributes above |
 | text properties | defaults for the whole document (section 7) |
+
+### `<font-family>`
+
+Declares a font family that can be used in `font-family` attributes, similar to a CSS font stack:
+
+```xml
+<font-family id="body" fonts="'Open Sans', Roboto, helvetica" />
+<font-family id="cjk" fonts="Noto Sans SC, body" hhea-line-height="true" />
+```
+
+| Attribute | Meaning |
+|-----------|---------|
+| `id` | the name used in `font-family` attributes (required); overrides a family of the same name registered in the interpreter |
+| `fonts` | comma separated candidates, optionally quoted (required) |
+| `hhea-line-height` | use the line height of the font's HHEA table (boolean, default `false`); recommended for Noto and Kurinto fonts |
+
+The first available candidate is used. A candidate is either the name of a known font family (the
+standard families, families registered in the interpreter, and families declared before) or the
+name of a font on the class path, as provided by the `ph-fonts-*` libraries (e.g. `Open Sans`,
+`Roboto`, `Lato 2`, `Noto Sans SC`, case insensitive). For such a font, the regular, bold, italic
+and bold italic variants are chosen by style and weight; a missing variant is replaced by the
+closest existing one. If no candidate is available, `helvetica` is used and a warning is logged,
+so a script also works when a font library is missing. The fonts are loaded once per interpreter.
+`<font-family>` is only allowed directly in `<document>` and does not evaluate expressions.
 
 ### `<watermark>`
 
@@ -351,7 +401,7 @@ These attributes may be set on any element, including `<document>`, `<pageset>`,
 
 | Attribute | Values | Default |
 |-----------|--------|---------|
-| `font-family` | `helvetica`, `times`, `courier`, `symbol`, `zapf-dingbats`, or a family registered from Java | `helvetica` |
+| `font-family` | `helvetica`, `times`, `courier`, `symbol`, `zapf-dingbats`, a family declared with `<font-family>` or a family registered from Java | `helvetica` |
 | `font-weight` | `normal`, `bold` | `normal` |
 | `font-style` | `normal`, `italic` | `normal` |
 | `font-size` | number (points) | `10` |
@@ -454,8 +504,11 @@ Notes:
   `vert_no_border`. It is applied after all rows exist. `grid-range` limits the grid to the cells
   `"first-row last-row first-column last-column"` (0-based, inclusive); negative values count from
   the end, so `grid-range="1 -2 1 -2"` leaves out the outermost rows and columns.
-* **Images.** `src` is resolved by the interpreter's resource resolver: `classpath:` prefix for the
-  class path, otherwise a file relative to the configured base directory. If only one of `width`
+* **Images.** `src` is either a data URL (RFC 2397, e.g. `data:image/png;base64,iVBORw0...`; Base64
+  content may contain whitespace, other content is percent decoded) or is resolved by the
+  interpreter's resource resolver: `classpath:` prefix for the class path, otherwise a file
+  relative to the configured base directory. A data URL can come from the input data, e.g.
+  `src="#{customer.logo}"`. If only one of `width`
   and `height` is given, the aspect ratio is kept; without both, the image's pixel size is used.
   `encoding` defines how the image is embedded: `original` embeds the bytes of a JPEG file
   unchanged (`PLStreamImage`), `jpeg` decodes the image and encodes it again as JPEG, `lossless`
@@ -555,7 +608,8 @@ for whatever context it is called in (elements, table rows, list items, ...).
 | `IPLScriptResourceResolver` | resolves `<image src>` |
 | `PLScriptException` | all script errors, with the element path |
 
-Custom fonts are registered as families:
+Fonts on the class path can be declared in the script with `<font-family>`. Other fonts, e.g.
+from files or with special settings, are registered as families from Java:
 
 ```java
 new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aRegular, aBold, aItalic, aBoldItalic));
@@ -563,8 +617,8 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 
 ## 11. Implementation architecture
 
-* **Parsing:** ph-commons microdom (`MicroReader`). `PLScript` collects the styles and macros and
-  keeps the element tree.
+* **Parsing:** ph-commons microdom (`MicroReader`). `PLScript` collects the styles, macros and font
+  family declarations and keeps the element tree.
 * **Expressions:** a hand written recursive descent parser builds an expression tree
   (`IPLExpression`). Parsed templates are cached per source string, so loops do not re-parse.
 * **Evaluation:** a tree walking interpreter. A *content sink* receives the leaf elements of one
@@ -577,7 +631,6 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 ## 12. Not in the prototype / future work
 
 * XSD for editor support and validation before evaluation.
-* Custom fonts declared in the script (`<font-family>` with font resources).
 * PDF/A, associated files, tagged PDF structure roles.
 * Placeholders calculated from other placeholders (Java callbacks).
 * JSON input (via ph-json) in addition to Java maps and lists.

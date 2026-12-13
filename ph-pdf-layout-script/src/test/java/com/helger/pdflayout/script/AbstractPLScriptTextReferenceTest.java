@@ -51,7 +51,7 @@ import com.helger.pdflayout.spec.PreloadFont;
 /**
  * Creates the reference PDFs of <code>PLTextTest</code> or <code>PLRoundedTextFuncTest</code>
  * (ph-pdf-layout) with the script <code>scripts/reference/text.xml</code> and compares them pixel by
- * pixel. The fonts are registered from Java, as scripts cannot declare fonts.
+ * pixel. The fonts are registered from Java, as each test uses exactly one font file.
  *
  * @author Philip Helger
  */

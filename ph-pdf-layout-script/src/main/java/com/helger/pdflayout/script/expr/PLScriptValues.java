@@ -19,6 +19,7 @@ package com.helger.pdflayout.script.expr;
 import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,9 @@ import com.helger.pdflayout.script.PLScriptException;
 @Immutable
 public final class PLScriptValues
 {
+  /** The precision of all calculations with decimal numbers */
+  public static final MathContext MATH_CONTEXT = MathContext.DECIMAL64;
+
   private PLScriptValues ()
   {}
 

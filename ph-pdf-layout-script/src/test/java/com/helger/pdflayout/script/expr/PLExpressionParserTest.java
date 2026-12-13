@@ -183,6 +183,107 @@ public final class PLExpressionParserTest
   }
 
   @Test
+  public void testStringFunctions ()
+  {
+    assertEquals ("Hello", _evalStr ("capitalize('hello')"));
+    assertEquals ("", _evalStr ("capitalize('')"));
+    assertEquals ("llo", _evalStr ("substring('hello', 2)"));
+    assertEquals ("el", _evalStr ("substring('hello', 1, 3)"));
+    assertEquals ("lo", _evalStr ("substring('hello', -2)"));
+    assertEquals ("hello", _evalStr ("substring('hello', -99, 99)"));
+    assertEquals ("", _evalStr ("substring('hello', 3, 1)"));
+    assertEquals ("2", _evalStr ("indexOf('hello', 'l')"));
+    assertEquals ("3", _evalStr ("lastIndexOf('hello', 'l')"));
+    assertEquals ("-1", _evalStr ("indexOf('hello', 'x')"));
+    assertEquals (Boolean.TRUE, _eval ("startsWith(order.number, 'A-')"));
+    assertEquals (Boolean.FALSE, _eval ("endsWith(order.number, 'A')"));
+    assertEquals ("a-b-c", _evalStr ("replace('a.b.c', '.', '-')"));
+    assertEquals ("A-#-#", _evalStr ("replaceRegex('A-17-4', '[0-9]+', '#')"));
+    assertEquals ("17/A", _evalStr ("replaceRegex(order.number, '([A-Z])-([0-9]+)', '$2/$1')"));
+    assertEquals (Boolean.TRUE, _eval ("matches(order.number, '[A-Z]-[0-9]+')"));
+    assertEquals (Boolean.FALSE, _eval ("matches(order.number, '[0-9]+')"));
+    assertEquals ("[a, , b]", _evalStr ("split('a;;b', ';')"));
+    assertEquals ("[]", _evalStr ("split('', ';')"));
+    assertEquals ("[1, 2]", _evalStr ("split('1, 2', ', ')"));
+    assertEquals ("00042", _evalStr ("padLeft(42, 5, '0')"));
+    assertEquals ("ab  ", _evalStr ("padRight('ab', 4)"));
+    assertEquals ("toolong", _evalStr ("padLeft('toolong', 3)"));
+    assertEquals ("Hello…", _evalStr ("truncate('Hello world', 6)"));
+    assertEquals ("He...", _evalStr ("truncate('Hello world', 5, '...')"));
+    assertEquals ("Hello", _evalStr ("truncate('Hello', 5)"));
+
+    for (final String sExpr : new String [] { "replace('a', '', 'b')",
+                                              "replaceRegex('a', '(', 'b')",
+                                              "replaceRegex('a', 'a', '$9')",
+                                              "matches('a', '[')",
+                                              "split('a', '')",
+                                              "padLeft('a', 3, 'xy')",
+                                              "truncate('abc', 0, '...')" })
+      try
+      {
+        _eval (sExpr);
+        fail ("Expected an error for: " + sExpr);
+      }
+      catch (final PLScriptException ex)
+      {
+        // expected
+      }
+  }
+
+  @Test
+  public void testMathFunctions ()
+  {
+    // Rounding modes: important for invoices
+    assertEquals ("2.35", _evalStr ("round(2.345, 2)"));
+    assertEquals ("2.34", _evalStr ("round(2.345, 2, 'half-even')"));
+    assertEquals ("2.36", _evalStr ("round(2.355, 2, 'HALF_EVEN')"));
+    assertEquals ("2.34", _evalStr ("round(2.345, 2, 'half-down')"));
+    assertEquals ("2.35", _evalStr ("round(2.341, 2, 'up')"));
+    assertEquals ("2.34", _evalStr ("round(2.349, 2, 'down')"));
+    assertEquals ("-2.34", _evalStr ("round(-2.349, 2, 'ceiling')"));
+    assertEquals ("-2.35", _evalStr ("round(-2.341, 2, 'floor')"));
+    assertEquals ("3", _evalStr ("round(2.5)"));
+    assertEquals ("2", _evalStr ("round(2.5, null, 'half-even')"));
+    assertNull (_eval ("round(nothing, 2)"));
+    // Cash rounding
+    assertEquals ("12.35", _evalStr ("roundTo(12.37, 0.05)"));
+    assertEquals ("12.40", _evalStr ("roundTo(12.375, 0.05)"));
+    assertEquals ("12.35", _evalStr ("roundTo(12.375, 0.05, 'down')"));
+    assertEquals ("1250", _evalStr ("roundTo(1234, 50)"));
+    assertNull (_eval ("roundTo(nothing, 0.05)"));
+
+    assertEquals ("2", _evalStr ("floor(2.9)"));
+    assertEquals ("-3", _evalStr ("floor(-2.1)"));
+    assertEquals ("2.4", _evalStr ("floor(2.49, 1)"));
+    assertEquals ("3", _evalStr ("ceil(2.1)"));
+    assertEquals ("2.5", _evalStr ("ceil(2.41, 1)"));
+    assertEquals ("7", _evalStr ("abs(-7)"));
+    assertEquals ("1.5", _evalStr ("min(3, 1.5, n)"));
+    assertEquals ("7", _evalStr ("max(3, 1.5, n, nothing)"));
+    assertEquals ("1", _evalStr ("min([3, 1, 2])"));
+    assertNull (_eval ("max([])"));
+    assertEquals ("1024", _evalStr ("pow(2, 10)"));
+    assertEquals ("0.25", _evalStr ("pow(2, -2)"));
+    assertEquals ("1.5", _evalStr ("sqrt(2.25)"));
+
+    for (final String sExpr : new String [] { "round(1, 2, 'sometimes')",
+                                              "round(1, 2, 'unnecessary')",
+                                              "roundTo(1, 0)",
+                                              "sqrt(-1)",
+                                              "pow(2, 1000)",
+                                              "min()" })
+      try
+      {
+        _eval (sExpr);
+        fail ("Expected an error for: " + sExpr);
+      }
+      catch (final PLScriptException ex)
+      {
+        // expected
+      }
+  }
+
+  @Test
   public void testErrors ()
   {
     for (final String sExpr : new String [] { "1 +", "(1", "'abc", "a.", "1 2", "and", "#", "f(1,", "[1 2]" })

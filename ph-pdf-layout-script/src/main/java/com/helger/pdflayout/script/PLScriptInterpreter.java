@@ -56,6 +56,8 @@ public class PLScriptInterpreter
   public static final Locale DEFAULT_LOCALE = Locale.ROOT;
 
   private final ICommonsMap <String, PLFontFamily> m_aFontFamilies = new CommonsHashMap <> ();
+  /** Font families created from font resources, by lower case font name and HHEA flag */
+  private final ICommonsMap <String, PLFontFamily> m_aFontResourceFamilies = new CommonsHashMap <> ();
   private final PLScriptFunctionRegistry m_aFunctions = PLScriptFunctionRegistry.createWithBuiltIns ();
   private IPLScriptResourceResolver m_aResourceResolver = IPLScriptResourceResolver.createDefault (null);
   private Locale m_aDefaultLocale = DEFAULT_LOCALE;
@@ -99,6 +101,28 @@ public class PLScriptInterpreter
   public final PLFontFamily getFontFamily (@Nullable final String sName)
   {
     return m_aFontFamilies.get (sName);
+  }
+
+  /**
+   * Get a font family made of the font resources with the provided name, as found on the class path
+   * (the <code>ph-fonts-*</code> libraries). The fonts are loaded once per interpreter.
+   *
+   * @param sFontName
+   *        The font name, e.g. <code>Open Sans</code>. Case insensitive. May not be
+   *        <code>null</code>.
+   * @param bHheaLineHeight
+   *        <code>true</code> to use the line height of the HHEA table.
+   * @return <code>null</code> if no font resource with this name is on the class path.
+   */
+  @Nullable
+  final PLFontFamily getFontResourceFamily (@NonNull final String sFontName, final boolean bHheaLineHeight)
+  {
+    final String sKey = sFontName.toLowerCase (Locale.ROOT) + (bHheaLineHeight ? "|hhea" : "");
+    if (m_aFontResourceFamilies.containsKey (sKey))
+      return m_aFontResourceFamilies.get (sKey);
+    final PLFontFamily ret = PLScriptFontResolver.createFromFontResources (sFontName, bHheaLineHeight);
+    m_aFontResourceFamilies.put (sKey, ret);
+    return ret;
   }
 
   /**

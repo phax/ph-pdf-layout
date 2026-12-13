@@ -17,7 +17,6 @@
 package com.helger.pdflayout.script.expr;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -278,14 +277,14 @@ public final class PLExpressionParser
           final BigDecimal aDivisor = PLScriptValues.getAsBigDecimal (aRight);
           if (aDivisor.signum () == 0)
             throw new PLScriptException ("Division by zero");
-          return PLScriptValues.getAsBigDecimal (aLeft).divide (aDivisor, MathContext.DECIMAL64);
+          return PLScriptValues.getAsBigDecimal (aLeft).divide (aDivisor, PLScriptValues.MATH_CONTEXT);
         }
         case "%":
         {
           final BigDecimal aDivisor = PLScriptValues.getAsBigDecimal (aRight);
           if (aDivisor.signum () == 0)
             throw new PLScriptException ("Division by zero");
-          return PLScriptValues.getAsBigDecimal (aLeft).remainder (aDivisor, MathContext.DECIMAL64);
+          return PLScriptValues.getAsBigDecimal (aLeft).remainder (aDivisor, PLScriptValues.MATH_CONTEXT);
         }
         case "==":
           return Boolean.valueOf (PLScriptValues.isEqual (aLeft, aRight));

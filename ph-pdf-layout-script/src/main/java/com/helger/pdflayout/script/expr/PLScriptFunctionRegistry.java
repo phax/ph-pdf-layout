@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -62,6 +63,9 @@ import com.helger.pdflayout.script.PLScriptException;
 @NotThreadSafe
 public class PLScriptFunctionRegistry
 {
+  /** The rounding mode of <code>round</code> and <code>roundTo</code> without explicit mode */
+  public static final RoundingMode DEFAULT_ROUNDING_MODE = RoundingMode.HALF_UP;
+
   private static final Pattern VALID_NAME = Pattern.compile ("[A-Za-z_][A-Za-z0-9_]*");
   private static final ICommonsOrderedMap <String, ChronoUnit> PLUS_UNITS = new CommonsLinkedHashMap <> ();
   private static final ICommonsOrderedMap <String, ChronoField> FIELDS = new CommonsLinkedHashMap <> ();
@@ -173,6 +177,91 @@ public class PLScriptFunctionRegistry
     return aArgs.size () > nIndex && aArgs.get (nIndex) != null ? PLScriptValues.getAsString (aArgs.get (nIndex)) : null;
   }
 
+  /**
+   * Get a rounding mode by name. The names of {@link RoundingMode} are accepted case insensitive,
+   * with '-' or '_' as separator, e.g. <code>half-up</code> or <code>HALF_EVEN</code>.
+   *
+   * @param sName
+   *        The name. <code>null</code> or empty means {@link #DEFAULT_ROUNDING_MODE}.
+   * @return The rounding mode. Never <code>null</code>.
+   * @throws PLScriptException
+   *         if the name is unknown
+   */
+  @NonNull
+  public static RoundingMode getRoundingMode (@Nullable final String sName)
+  {
+    if (sName == null || sName.trim ().isEmpty ())
+      return DEFAULT_ROUNDING_MODE;
+    final String sNormalized = sName.trim ().replace ('-', '_').toUpperCase (Locale.ROOT);
+    for (final RoundingMode e : RoundingMode.values ())
+      if (e != RoundingMode.UNNECESSARY && e.name ().equals (sNormalized))
+        return e;
+    throw new PLScriptException ("Unknown rounding mode '" +
+                                 sName +
+                                 "' - use one of half-up, half-down, half-even, up, down, ceiling or floor");
+  }
+
+  /**
+   * Get a string index for substring, padding etc. Negative values count from the end, and the
+   * result is limited to the range 0 to the length.
+   */
+  private static int _getStringIndex (@Nullable final Object aValue, final int nLength)
+  {
+    int ret = _getAsInt (aValue);
+    if (ret < 0)
+      ret += nLength;
+    return Math.max (0, Math.min (ret, nLength));
+  }
+
+  @NonNull
+  private static Pattern _getRegex (@NonNull final String sFunction, @NonNull final String sRegex)
+  {
+    try
+    {
+      return Pattern.compile (sRegex);
+    }
+    catch (final PatternSyntaxException ex)
+    {
+      throw new PLScriptException ("Function '" + sFunction + "': invalid regular expression '" + sRegex + "'", ex);
+    }
+  }
+
+  @NonNull
+  private static String _pad (@NonNull final List <Object> aArgs, final boolean bLeft)
+  {
+    final String sName = bLeft ? "padLeft" : "padRight";
+    _checkArgCount (sName, aArgs, 2, 3);
+    final String sValue = PLScriptValues.getAsString (aArgs.get (0));
+    final int nLength = _getAsInt (aArgs.get (1));
+    final String sPad = aArgs.size () > 2 ? PLScriptValues.getAsString (aArgs.get (2)) : " ";
+    if (sPad.length () != 1)
+      throw new PLScriptException ("Function '" + sName + "' requires a single padding character");
+    if (sValue.length () >= nLength)
+      return sValue;
+    final String sPadding = sPad.repeat (nLength - sValue.length ());
+    return bLeft ? sPadding + sValue : sValue + sPadding;
+  }
+
+  /**
+   * Get the minimum or maximum of the arguments, or of the elements of a single list argument.
+   * <code>null</code> values are ignored.
+   */
+  @Nullable
+  private static Object _getMinMax (@NonNull final List <Object> aArgs, final boolean bMin)
+  {
+    final List <Object> aValues = aArgs.size () == 1 && PLScriptValues.isList (aArgs.get (0)) ? PLScriptValues.getAsList (aArgs.get (0))
+                                                                                             : aArgs;
+    BigDecimal ret = null;
+    for (final Object aValue : aValues)
+      if (aValue != null)
+      {
+        final BigDecimal aBD = PLScriptValues.getAsBigDecimal (aValue);
+        if (ret == null || (bMin ? aBD.compareTo (ret) < 0 : aBD.compareTo (ret) > 0))
+          ret = aBD;
+      }
+    return ret;
+  }
+
   private void _registerBuiltIns ()
   {
     register ("size", (c, a) -> {
@@ -206,6 +295,95 @@ public class PLScriptFunctionRegistry
     register ("lower", (c, a) -> {
       _checkArgCount ("lower", a, 1, 1);
       return PLScriptValues.getAsString (a.get (0)).toLowerCase (Locale.ROOT);
+    });
+    register ("capitalize", (c, a) -> {
+      _checkArgCount ("capitalize", a, 1, 1);
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      return sValue.isEmpty () ? sValue : sValue.substring (0, 1).toUpperCase (Locale.ROOT) + sValue.substring (1);
+    });
+    register ("substring", (c, a) -> {
+      _checkArgCount ("substring", a, 2, 3);
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      final int nStart = _getStringIndex (a.get (1), sValue.length ());
+      final int nEnd = a.size () > 2 && a.get (2) != null ? _getStringIndex (a.get (2), sValue.length ()) : sValue.length ();
+      return nStart >= nEnd ? "" : sValue.substring (nStart, nEnd);
+    });
+    register ("indexOf", (c, a) -> {
+      _checkArgCount ("indexOf", a, 2, 2);
+      return BigDecimal.valueOf (PLScriptValues.getAsString (a.get (0)).indexOf (PLScriptValues.getAsString (a.get (1))));
+    });
+    register ("lastIndexOf", (c, a) -> {
+      _checkArgCount ("lastIndexOf", a, 2, 2);
+      return BigDecimal.valueOf (PLScriptValues.getAsString (a.get (0))
+                                               .lastIndexOf (PLScriptValues.getAsString (a.get (1))));
+    });
+    register ("startsWith", (c, a) -> {
+      _checkArgCount ("startsWith", a, 2, 2);
+      return Boolean.valueOf (PLScriptValues.getAsString (a.get (0)).startsWith (PLScriptValues.getAsString (a.get (1))));
+    });
+    register ("endsWith", (c, a) -> {
+      _checkArgCount ("endsWith", a, 2, 2);
+      return Boolean.valueOf (PLScriptValues.getAsString (a.get (0)).endsWith (PLScriptValues.getAsString (a.get (1))));
+    });
+    register ("replace", (c, a) -> {
+      _checkArgCount ("replace", a, 3, 3);
+      final String sSearch = PLScriptValues.getAsString (a.get (1));
+      if (sSearch.isEmpty ())
+        throw new PLScriptException ("Function 'replace' requires a non-empty search text");
+      return PLScriptValues.getAsString (a.get (0)).replace (sSearch, PLScriptValues.getAsString (a.get (2)));
+    });
+    register ("replaceRegex", (c, a) -> {
+      _checkArgCount ("replaceRegex", a, 3, 3);
+      final Pattern aPattern = _getRegex ("replaceRegex", PLScriptValues.getAsString (a.get (1)));
+      try
+      {
+        return aPattern.matcher (PLScriptValues.getAsString (a.get (0))).replaceAll (PLScriptValues.getAsString (a.get (2)));
+      }
+      catch (final IllegalArgumentException | IndexOutOfBoundsException ex)
+      {
+        throw new PLScriptException ("Function 'replaceRegex': invalid replacement '" +
+                                     PLScriptValues.getAsString (a.get (2)) +
+                                     "'",
+                                     ex);
+      }
+    });
+    register ("matches", (c, a) -> {
+      _checkArgCount ("matches", a, 2, 2);
+      return Boolean.valueOf (_getRegex ("matches", PLScriptValues.getAsString (a.get (1))).matcher (PLScriptValues.getAsString (a.get (0)))
+                                                                                       .matches ());
+    });
+    register ("split", (c, a) -> {
+      _checkArgCount ("split", a, 2, 2);
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      final String sSep = PLScriptValues.getAsString (a.get (1));
+      if (sSep.isEmpty ())
+        throw new PLScriptException ("Function 'split' requires a non-empty separator");
+      final ICommonsList <Object> ret = new CommonsArrayList <> ();
+      if (!sValue.isEmpty ())
+      {
+        int nStart = 0;
+        int nIndex;
+        while ((nIndex = sValue.indexOf (sSep, nStart)) >= 0)
+        {
+          ret.add (sValue.substring (nStart, nIndex));
+          nStart = nIndex + sSep.length ();
+        }
+        ret.add (sValue.substring (nStart));
+      }
+      return ret;
+    });
+    register ("padLeft", (c, a) -> _pad (a, true));
+    register ("padRight", (c, a) -> _pad (a, false));
+    register ("truncate", (c, a) -> {
+      _checkArgCount ("truncate", a, 2, 3);
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      final int nMax = _getAsInt (a.get (1));
+      final String sSuffix = a.size () > 2 ? PLScriptValues.getAsString (a.get (2)) : "…";
+      if (nMax < sSuffix.length ())
+        throw new PLScriptException ("Function 'truncate' requires a maximum length >= the length of the suffix");
+      if (sValue.length () <= nMax)
+        return sValue;
+      return sValue.substring (0, nMax - sSuffix.length ()) + sSuffix;
     });
     register ("trim", (c, a) -> {
       _checkArgCount ("trim", a, 1, 1);
@@ -293,9 +471,70 @@ public class PLScriptFunctionRegistry
       return ret;
     });
     register ("round", (c, a) -> {
-      _checkArgCount ("round", a, 1, 2);
-      final int nScale = a.size () > 1 ? _getAsInt (a.get (1)) : 0;
-      return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, RoundingMode.HALF_UP);
+      _checkArgCount ("round", a, 1, 3);
+      if (a.get (0) == null)
+        return null;
+      final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, getRoundingMode (_getOptString (a, 2)));
+    });
+    register ("roundTo", (c, a) -> {
+      _checkArgCount ("roundTo", a, 2, 3);
+      if (a.get (0) == null)
+        return null;
+      final BigDecimal aIncrement = PLScriptValues.getAsBigDecimal (a.get (1));
+      if (aIncrement.signum () <= 0)
+        throw new PLScriptException ("Function 'roundTo' requires an increment > 0");
+      // Round the number of increments, and keep the scale of the increment
+      final BigDecimal aCount = PLScriptValues.getAsBigDecimal (a.get (0))
+                                              .divide (aIncrement, PLScriptValues.MATH_CONTEXT)
+                                              .setScale (0, getRoundingMode (_getOptString (a, 2)));
+      return aCount.multiply (aIncrement).setScale (Math.max (aIncrement.scale (), 0), RoundingMode.UNNECESSARY);
+    });
+    register ("floor", (c, a) -> {
+      _checkArgCount ("floor", a, 1, 2);
+      if (a.get (0) == null)
+        return null;
+      final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, RoundingMode.FLOOR);
+    });
+    register ("ceil", (c, a) -> {
+      _checkArgCount ("ceil", a, 1, 2);
+      if (a.get (0) == null)
+        return null;
+      final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, RoundingMode.CEILING);
+    });
+    register ("abs", (c, a) -> {
+      _checkArgCount ("abs", a, 1, 1);
+      return a.get (0) == null ? null : PLScriptValues.getAsBigDecimal (a.get (0)).abs ();
+    });
+    register ("min", (c, a) -> {
+      if (a.isEmpty ())
+        throw new PLScriptException ("Function 'min' expects at least 1 argument");
+      return _getMinMax (a, true);
+    });
+    register ("max", (c, a) -> {
+      if (a.isEmpty ())
+        throw new PLScriptException ("Function 'max' expects at least 1 argument");
+      return _getMinMax (a, false);
+    });
+    register ("pow", (c, a) -> {
+      _checkArgCount ("pow", a, 2, 2);
+      if (a.get (0) == null)
+        return null;
+      final int nExponent = _getAsInt (a.get (1));
+      if (nExponent < -999 || nExponent > 999)
+        throw new PLScriptException ("Function 'pow' requires an exponent between -999 and 999");
+      return PLScriptValues.getAsBigDecimal (a.get (0)).pow (nExponent, PLScriptValues.MATH_CONTEXT);
+    });
+    register ("sqrt", (c, a) -> {
+      _checkArgCount ("sqrt", a, 1, 1);
+      if (a.get (0) == null)
+        return null;
+      final BigDecimal aValue = PLScriptValues.getAsBigDecimal (a.get (0));
+      if (aValue.signum () < 0)
+        throw new PLScriptException ("Function 'sqrt' requires a number >= 0");
+      return aValue.sqrt (PLScriptValues.MATH_CONTEXT).stripTrailingZeros ();
     });
     register ("formatNumber", (c, a) -> {
       _checkArgCount ("formatNumber", a, 1, 3);

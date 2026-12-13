@@ -17,7 +17,8 @@
     limitations under the License.
 
 -->
-<!-- Port of PLBulletPointListTest and PLImageTest: the variable "test" selects the test case -->
+<!-- Port of PLBulletPointListTest and PLImageTest: the variable "test" selects the test case, "imageSrc" is the
+     image of the text-over-image test -->
 <document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
   <choose>
     <when test="test eq 'plbulletpointlist/basic'">
@@ -88,7 +89,7 @@
     <when test="test eq 'plimage/text-over-image'">
       <pageset size="A4" margin="30">
         <hbox>
-          <col width="50"><image src="classpath:images/test1.jpg" width="50" height="50" encoding="jpeg" /></col>
+          <col width="50"><image src="#{imageSrc}" width="50" height="50" encoding="jpeg" /></col>
           <col width="50"><text color="red" margin-left="-50" margin-top="10">Text over image</text></col>
         </hbox>
       </pageset>
