@@ -50,6 +50,12 @@ public final class PLScriptValues
    * numbers are rejected, as operations on them can take very long.
    */
   public static final int MAX_NUMBER_DIGITS = 1000;
+  /**
+   * The maximum length of the string of a list or map. The configured maximum string length is
+   * checked where the string is used, e.g. in templates and in <code>str()</code>; this fixed
+   * maximum prevents the exponential growth of lists that contain the same list several times.
+   */
+  public static final int MAX_SERIALIZED_LENGTH = IPLExpressionContext.DEFAULT_MAX_STRING_LENGTH;
 
   private PLScriptValues ()
   {}
@@ -202,20 +208,65 @@ public final class PLScriptValues
       return checkNumber (new BigDecimal (aBI)).toPlainString ();
     if (aValue instanceof Double || aValue instanceof Float)
       return getAsBigDecimal (aValue).stripTrailingZeros ().toPlainString ();
+    if (isList (aValue) || aValue instanceof Map <?, ?>)
+    {
+      final StringBuilder aSB = new StringBuilder ();
+      _appendRecursive (aSB, aValue);
+      return aSB.toString ();
+    }
+    return aValue.toString ();
+  }
+
+  private static void _checkSerializedLength (@NonNull final StringBuilder aSB)
+  {
+    if (aSB.length () > MAX_SERIALIZED_LENGTH)
+      throw new PLScriptException ("The string of the value would be longer than " +
+                                   MAX_SERIALIZED_LENGTH +
+                                   " characters");
+  }
+
+  /**
+   * Append the string of a value. Lists and maps are converted recursively, so the length is
+   * checked while appending: lists that contain the same list several times can grow
+   * exponentially.
+   */
+  private static void _appendRecursive (@NonNull final StringBuilder aSB, @Nullable final Object aValue)
+  {
     if (isList (aValue))
     {
-      final StringBuilder aSB = new StringBuilder ("[");
+      aSB.append ('[');
       boolean bFirst = true;
       for (final Object aElement : getAsList (aValue))
       {
         if (!bFirst)
           aSB.append (", ");
-        aSB.append (getAsString (aElement));
+        _appendRecursive (aSB, aElement);
+        _checkSerializedLength (aSB);
         bFirst = false;
       }
-      return aSB.append (']').toString ();
+      aSB.append (']');
     }
-    return aValue.toString ();
+    else
+      if (aValue instanceof final Map <?, ?> aMap)
+      {
+        // The same format as java.util.AbstractMap
+        aSB.append ('{');
+        boolean bFirst = true;
+        for (final Map.Entry <?, ?> aEntry : aMap.entrySet ())
+        {
+          if (!bFirst)
+            aSB.append (", ");
+          _appendRecursive (aSB, aEntry.getKey ());
+          aSB.append ('=');
+          _appendRecursive (aSB, aEntry.getValue ());
+          _checkSerializedLength (aSB);
+          bFirst = false;
+        }
+        aSB.append ('}');
+      }
+      else
+        aSB.append (getAsString (aValue));
+    _checkSerializedLength (aSB);
   }
 
   /**

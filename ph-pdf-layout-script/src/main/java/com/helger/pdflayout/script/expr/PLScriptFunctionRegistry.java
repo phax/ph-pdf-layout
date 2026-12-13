@@ -349,7 +349,9 @@ public class PLScriptFunctionRegistry
     });
     register ("str", (c, a) -> {
       _checkArgCount ("str", a, 1, 1);
-      return PLScriptValues.getAsString (a.get (0));
+      final String ret = PLScriptValues.getAsString (a.get (0));
+      PLScriptValues.checkStringLength (c, ret.length ());
+      return ret;
     });
     register ("upper", (c, a) -> {
       _checkArgCount ("upper", a, 1, 1);
@@ -460,9 +462,13 @@ public class PLScriptFunctionRegistry
         int nIndex;
         while ((nIndex = sValue.indexOf (sSep, nStart)) >= 0)
         {
+          PLScriptValues.checkListSize (c, ret.size () + 1L);
           ret.add (sValue.substring (nStart, nIndex));
           nStart = nIndex + sSep.length ();
+          if ((ret.size () & 0xfff) == 0)
+            c.checkDuration ();
         }
+        PLScriptValues.checkListSize (c, ret.size () + 1L);
         ret.add (sValue.substring (nStart));
       }
       return ret;
@@ -510,13 +516,14 @@ public class PLScriptFunctionRegistry
       _checkArgCount ("join", a, 2, 2);
       final String sSep = PLScriptValues.getAsString (a.get (1));
       final StringBuilder aSB = new StringBuilder ();
+      boolean bFirst = true;
       for (final Object aValue : PLScriptValues.getAsList (a.get (0)))
       {
         final String sValue = PLScriptValues.getAsString (aValue);
-        PLScriptValues.checkStringLength (c, (long) aSB.length () + sSep.length () + sValue.length ());
-        if (aSB.length () > 0)
-          aSB.append (sSep);
-        aSB.append (sValue);
+        final String sPrefix = bFirst ? "" : sSep;
+        PLScriptValues.checkStringLength (c, (long) aSB.length () + sPrefix.length () + sValue.length ());
+        aSB.append (sPrefix).append (sValue);
+        bFirst = false;
       }
       return aSB.toString ();
     });
@@ -545,7 +552,10 @@ public class PLScriptFunctionRegistry
         }
         else
           if (aElement != null)
+          {
+            PLScriptValues.checkListSize (c, ret.size () + 1L);
             ret.add (aElement);
+          }
       return ret;
     });
     register ("keys", (c, a) -> {
@@ -554,7 +564,10 @@ public class PLScriptFunctionRegistry
       if (aValue == null)
         return new CommonsArrayList <> ();
       if (aValue instanceof final Map <?, ?> aMap)
+      {
+        PLScriptValues.checkListSize (c, aMap.size ());
         return new CommonsArrayList <Object> (aMap.keySet ());
+      }
       throw new PLScriptException ("Function 'keys' requires a map");
     });
     register ("entries", (c, a) -> {
@@ -563,7 +576,10 @@ public class PLScriptFunctionRegistry
       if (aValue == null)
         return new CommonsArrayList <> ();
       if (aValue instanceof final Map <?, ?> aMap)
+      {
+        PLScriptValues.checkListSize (c, aMap.size ());
         return PLScriptValues.getMapEntries (aMap);
+      }
       throw new PLScriptException ("Function 'entries' requires a map");
     });
     register ("range", (c, a) -> {
@@ -725,11 +741,16 @@ public class PLScriptFunctionRegistry
       if (a.size () > 1 && a.get (1) != null)
       {
         final int nDigits = _getAsInt (a.get (1));
+        if (nDigits < 0 || nDigits > PLScriptValues.MAX_NUMBER_DIGITS)
+          throw new PLScriptException ("Function 'formatPercent' requires a number of fraction digits between 0 and " +
+                                       PLScriptValues.MAX_NUMBER_DIGITS);
         aFormat.setMinimumFractionDigits (nDigits);
         aFormat.setMaximumFractionDigits (nDigits);
       }
       aFormat.setRoundingMode (RoundingMode.HALF_UP);
-      return aFormat.format (PLScriptValues.getAsBigDecimal (a.get (0)));
+      final String ret = aFormat.format (PLScriptValues.getAsBigDecimal (a.get (0)));
+      PLScriptValues.checkStringLength (c, ret.length ());
+      return ret;
     });
     register ("locale", (c, a) -> {
       _checkArgCount ("locale", a, 0, 0);
@@ -903,6 +924,7 @@ public class PLScriptFunctionRegistry
   {
     final PLScriptFunctionRegistry ret = new PLScriptFunctionRegistry ();
     ret.m_aFunctions.putAll (m_aFunctions);
+    ret.m_aBuiltInNames.addAll (m_aBuiltInNames);
     return ret;
   }
 

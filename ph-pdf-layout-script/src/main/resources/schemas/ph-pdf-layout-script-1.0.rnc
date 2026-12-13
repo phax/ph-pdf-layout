@@ -292,7 +292,7 @@ Document =
 Style =
   element style {
     attribute id { text },
-    attribute extends { text }?,
+    attribute extends { text }?,        # the ID of one parent style
     attribute * - (id | extends) { text }*
   }
 

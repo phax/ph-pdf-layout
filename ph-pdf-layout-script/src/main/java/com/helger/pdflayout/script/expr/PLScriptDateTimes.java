@@ -312,8 +312,14 @@ public final class PLScriptDateTimes
       {
         final Temporal aTemporal = _getRequired (aValue, aZoneID);
         // Keep the zone of a zoned value for zone patterns
-        aFormatValue = aTemporal instanceof LocalTime || aTemporal instanceof LocalDate ? getAsTime (aValue, aZoneID)
-                                                                                        : getAsDateTime (aValue, aZoneID);
+        if (aTemporal instanceof LocalTime || aTemporal instanceof LocalDate)
+          aFormatValue = getAsTime (aValue, aZoneID);
+        else
+        {
+          // Like for date-times: a local date-time gets the zone of the clock
+          final Temporal aDateTime = getAsDateTime (aValue, aZoneID);
+          aFormatValue = aDateTime instanceof final LocalDateTime aLDT ? aLDT.atZone (aZoneID) : aDateTime;
+        }
         break;
       }
       default:

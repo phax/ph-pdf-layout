@@ -371,7 +371,9 @@ public final class PLScript
     IPLExpression ret = m_aExpressionCache.get (sSource);
     if (ret == null)
     {
-      if (sSource.contains ("#{"))
+      // Only a value that starts with "#{" is a template; a bare expression may contain "#{" in a
+      // string literal
+      if (sSource.trim ().startsWith ("#{"))
       {
         final PLTemplate aTemplate = getTemplate (sSource.trim ());
         if (!aTemplate.isSingleExpression ())
@@ -402,6 +404,11 @@ public final class PLScript
       throw new PLScriptException ("Unknown style '" + sID + "'");
     if (!aInProgress.add (sID))
       throw new PLScriptException ("Cyclic style inheritance: " + String.join (" -> ", aInProgress) + " -> " + sID);
+    if (aInProgress.size () > MAX_NESTING_DEPTH)
+      throw new PLScriptException ("The style inheritance is nested too deeply (more than " +
+                                   MAX_NESTING_DEPTH +
+                                   " levels): " +
+                                   sID);
 
     final ICommonsOrderedMap <String, String> ret = new CommonsLinkedHashMap <> ();
     final String sExtends = aStyleElement.getAttributeValue ("extends");
@@ -626,6 +633,13 @@ public final class PLScript
   public static PLScript parse (@NonNull final IMicroDocument aDoc)
   {
     ValueEnforcer.notNull (aDoc, "Doc");
+    // Use an own copy, so that later changes of the passed document have no effect
+    return _parse (aDoc.getClone ());
+  }
+
+  @NonNull
+  private static PLScript _parse (@NonNull final IMicroDocument aDoc)
+  {
     final IMicroElement aRoot = aDoc.getDocumentElement ();
     if (aRoot == null)
       throw new PLScriptException ("The XML document has no root element");
@@ -732,7 +746,7 @@ public final class PLScript
     final IMicroDocument aDoc = MicroReader.readMicroXML (sXML);
     if (aDoc == null)
       throw new PLScriptException ("Failed to parse the script XML");
-    return parse (aDoc);
+    return _parse (aDoc);
   }
 
   /**
@@ -751,6 +765,6 @@ public final class PLScript
     final IMicroDocument aDoc = MicroReader.readMicroXML (aRes);
     if (aDoc == null)
       throw new PLScriptException ("Failed to read the script XML from " + aRes.getPath ());
-    return parse (aDoc);
+    return _parse (aDoc);
   }
 }

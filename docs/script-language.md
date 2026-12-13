@@ -470,7 +470,7 @@ These attributes may be set on any element, including `<document>`, `<pageset>`,
 ```
 
 * A style is a named set of attributes; any attribute is allowed.
-* `extends` names one parent style. Cycles are errors.
+* `extends` names one parent style. Cycles are errors, and so are chains of more than 100 styles.
 * `style` on an element names one or more styles, separated by spaces; later styles win, the
   element's own attributes win over all styles.
 * Style values are templates and are evaluated where the style is used.

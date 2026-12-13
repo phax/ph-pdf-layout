@@ -133,9 +133,16 @@ public final class PLTemplate
     final StringBuilder aSB = new StringBuilder ();
     for (final Part aPart : m_aParts)
       if (aPart.isLiteral ())
+      {
+        // Literal text is limited by the script itself
         aSB.append (aPart.getLiteral ());
+      }
       else
-        aSB.append (PLScriptValues.getAsString (aPart.getExpression ().evaluate (aCtx)));
+      {
+        final String sValue = PLScriptValues.getAsString (aPart.getExpression ().evaluate (aCtx));
+        PLScriptValues.checkStringLength (aCtx, (long) aSB.length () + sValue.length ());
+        aSB.append (sValue);
+      }
     return aSB.toString ();
   }
 

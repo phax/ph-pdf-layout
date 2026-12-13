@@ -187,6 +187,7 @@ public final class PLExpressionParser
 
     public Object evaluate (@NonNull final IPLExpressionContext aCtx)
     {
+      PLScriptValues.checkListSize (aCtx, m_aElements.size ());
       final ICommonsList <Object> ret = new CommonsArrayList <> (m_aElements.size ());
       for (final IPLExpression aElement : m_aElements)
         ret.add (aElement.evaluate (aCtx));

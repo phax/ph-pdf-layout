@@ -803,7 +803,7 @@
       <xs:attribute name="id" type="xs:string" use="required" />
       <xs:attribute name="extends" type="xs:string">
         <xs:annotation>
-          <xs:documentation>Space separated IDs of the styles this style is based on.</xs:documentation>
+          <xs:documentation>The ID of the one style this style is based on.</xs:documentation>
         </xs:annotation>
       </xs:attribute>
       <xs:anyAttribute processContents="skip" />

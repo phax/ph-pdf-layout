@@ -48,10 +48,12 @@ import com.helger.base.io.streamprovider.ByteArrayInputStreamProvider;
 import com.helger.base.wrapper.Wrapper;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
+import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.collection.commons.ICommonsSet;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.AbstractPLBlockElement;
@@ -909,6 +911,8 @@ final class PLScriptEvaluator
     // Macros only see the global variables and their parameters
     final PLScriptScope aMacroScope = m_aGlobalScope.createChild ();
     final ICommonsOrderedMap <String, PLScript.MacroParam> aParams = aMacro.getParams ();
+    // The names of the arguments of the call - a global variable with the same name is no argument
+    final ICommonsSet <String> aSupplied = new CommonsHashSet <> ();
     for (final IMicroAttribute aAttr : PLScriptXML.getAllAttributes (aElement))
     {
       final String sName = aAttr.getAttributeName ();
@@ -919,6 +923,7 @@ final class PLScriptEvaluator
       try
       {
         aMacroScope.define (sName, m_aScript.getTemplate (aAttr.getAttributeValue ()).evaluate (aScope));
+        aSupplied.add (sName);
       }
       catch (final PLScriptException ex)
       {
@@ -926,7 +931,7 @@ final class PLScriptEvaluator
       }
     }
     for (final PLScript.MacroParam aParam : aParams.values ())
-      if (!aMacroScope.isVariableDefined (aParam.getName ()))
+      if (!aSupplied.contains (aParam.getName ()))
       {
         if (aParam.getDefault () != null)
         {
