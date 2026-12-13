@@ -138,7 +138,10 @@ public final class PLScriptRegressionTest
   {
     final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().setMaxStringLength (1000);
     _assertError (aInterpreter, _doc ("<text>#{formatPercent (0.5, 1001)}</text>"), null, "between 0 and 1000");
-    _assertError (aInterpreter, _doc ("<text>#{formatPercent (0.5, 1000)}</text>"), null, "maximum string length of 1000");
+    _assertError (aInterpreter,
+                  _doc ("<text>#{formatPercent (0.5, 1000)}</text>"),
+                  null,
+                  "maximum string length of 1000");
     // Doubling with a template in a macro argument
     _assertError (aInterpreter,
                   "<document " +
@@ -151,10 +154,10 @@ public final class PLScriptRegressionTest
     // A list that contains the same list several times grows exponentially as a string
     _assertError (new PLScriptInterpreter (),
                   "<document " +
-                                     NS +
-                                     "><function name='nest'><param name='x' /><param name='n' />" +
-                                     "<return value='n eq 0 ? x : nest ([x, x], n - 1)' /></function>" +
-                                     "<pageset><text>#{size (str (nest ([1], 40)))}</text></pageset></document>",
+                                              NS +
+                                              "><function name='nest'><param name='x' /><param name='n' />" +
+                                              "<return value='n eq 0 ? x : nest ([x, x], n - 1)' /></function>" +
+                                              "<pageset><text>#{size (str (nest ([1], 40)))}</text></pageset></document>",
                   null,
                   "would be longer than");
     _assertError (aInterpreter,
@@ -183,7 +186,7 @@ public final class PLScriptRegressionTest
     // Change the passed document after parsing
     final IMicroElement aText = aDoc.getDocumentElement ().getFirstChildElement ().getFirstChildElement ();
     aText.removeAllChildren ();
-    aText.appendText ("changed");
+    aText.addText ("changed");
     final String sText = _getText (new PLScriptInterpreter ().createLayout (aScript, null));
     assertTrue (sText, sText.contains ("original"));
   }
@@ -207,7 +210,7 @@ public final class PLScriptRegressionTest
   public void testFormatTimeOfLocalDateTimeUsesZone () throws Exception
   {
     final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ().setClock (Clock.fixed (Instant.parse ("2026-03-05T00:00:00Z"),
-                                                                                              ZoneId.of ("Europe/Vienna")));
+                                                                                               ZoneId.of ("Europe/Vienna")));
     final String sXML = _doc ("<text>#{formatTime (dateTime ('2026-03-05T08:30'), 'HH:mm VV')}</text>");
     final String sText = _getText (aInterpreter.createLayout (PLScript.parse (sXML), null));
     assertTrue (sText, sText.contains ("08:30 Europe/Vienna"));
@@ -230,7 +233,10 @@ public final class PLScriptRegressionTest
     // Values never create list items or resets; raw() may
     final String sXML = _doc ("<richtext-blocks>#{a}\nText #{b}\n#{raw ('-+item')}</richtext-blocks>");
     final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
-                                                                            Map.of ("a", "-!keep this", "b", "x -+ y\n-# z")));
+                                                                            Map.of ("a",
+                                                                                    "-!keep this",
+                                                                                    "b",
+                                                                                    "x -+ y\n-# z")));
     assertTrue (sText, sText.contains ("-!keep this"));
     assertTrue (sText, sText.contains ("Text x -+ y"));
     assertTrue (sText, sText.contains ("-# z"));
@@ -262,7 +268,8 @@ public final class PLScriptRegressionTest
                   Map.of ("n", Integer.valueOf (1000)),
                   "Maximum number of 100 elements exceeded");
     // The page set and the blocks element are elements too
-    new PLScriptInterpreter ().setMaxElementCount (100).createLayout (PLScript.parse (sXML), Map.of ("n", Integer.valueOf (98)));
+    new PLScriptInterpreter ().setMaxElementCount (100)
+                              .createLayout (PLScript.parse (sXML), Map.of ("n", Integer.valueOf (98)));
   }
 
   @Test
@@ -335,7 +342,14 @@ public final class PLScriptRegressionTest
   {
     final String sXML = _doc ("<richtext>A #{a}#{b}#{c}#{d} B ~#{a}x</richtext>");
     final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
-                                                                            Map.of ("a", "~", "b", "~secret", "c", "~", "d", "~")));
+                                                                            Map.of ("a",
+                                                                                    "~",
+                                                                                    "b",
+                                                                                    "~secret",
+                                                                                    "c",
+                                                                                    "~",
+                                                                                    "d",
+                                                                                    "~")));
     assertTrue (sText, sText.contains ("A ~~secret~~ B ~~x"));
   }
 
@@ -373,7 +387,12 @@ public final class PLScriptRegressionTest
   {
     final String sXML = _doc ("<richtext-blocks>#{a}#{b}\n-#{c}\n#{raw ('-+item')}</richtext-blocks>");
     final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
-                                                                            Map.of ("a", "-", "b", "!keep this", "c", "+x")));
+                                                                            Map.of ("a",
+                                                                                    "-",
+                                                                                    "b",
+                                                                                    "!keep this",
+                                                                                    "c",
+                                                                                    "+x")));
     assertTrue (sText, sText.contains ("-!keep this"));
     assertTrue (sText, sText.contains ("-+x"));
     // raw() may create a list item

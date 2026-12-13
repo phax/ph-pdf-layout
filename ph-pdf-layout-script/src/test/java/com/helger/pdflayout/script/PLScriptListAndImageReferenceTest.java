@@ -16,7 +16,6 @@
  */
 package com.helger.pdflayout.script;
 
-import java.io.IOException;
 import java.util.Map;
 
 import org.jspecify.annotations.NonNull;
@@ -48,8 +47,7 @@ public final class PLScriptListAndImageReferenceTest
     aAllData.put ("imageSrc", "classpath:images/test1.jpg");
     aAllData.putAll (aData);
     aAllData.put ("test", sTest);
-    PLScriptTestComparer.renderAndCompare (new PLScriptInterpreter ().createLayout (SCRIPT, aAllData),
-                                           sTest + ".pdf");
+    PLScriptTestComparer.renderAndCompare (new PLScriptInterpreter ().createLayout (SCRIPT, aAllData), sTest + ".pdf");
   }
 
   @Test
@@ -91,7 +89,7 @@ public final class PLScriptListAndImageReferenceTest
   }
 
   @Test
-  public void testImageTextOverImageDataURL () throws PDFCreationException, IOException
+  public void testImageTextOverImageDataURL () throws PDFCreationException
   {
     // The same image as data URL, with line breaks like in an XML attribute
     final byte [] aBytes = StreamHelper.getAllBytes (new ClassPathResource ("images/test1.jpg"));

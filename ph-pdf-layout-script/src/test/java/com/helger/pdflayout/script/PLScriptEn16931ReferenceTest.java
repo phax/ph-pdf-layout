@@ -20,7 +20,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,8 +49,8 @@ import com.helger.pdflayout.script.expr.PLScriptValues;
 
 /**
  * Creates the PDFs of the minimal and the full example invoice of EN 16931:2026 with the script
- * <code>scripts/reference/en16931.xml</code> and compares them pixel by pixel with the reference PDFs
- * <code>en16931/*-invoice-en.pdf</code>. The reference PDFs were created by phlox
+ * <code>scripts/reference/en16931.xml</code> and compares them pixel by pixel with the reference
+ * PDFs <code>en16931/*-invoice-en.pdf</code>. The reference PDFs were created by phlox
  * (https://github.com/phax/phlox) with the same version of ph-pdf-layout.
  *
  * @author Philip Helger
@@ -70,14 +69,14 @@ public final class PLScriptEn16931ReferenceTest
   private static final float ROW_GAP = 14f;
 
   /**
-   * The column widths of a table: each column gets the width of its longest
-   * word first, so that amounts do not wrap, and the rest of the width is shared in proportion to
-   * the longest content of the columns.
+   * The column widths of a table: each column gets the width of its longest word first, so that
+   * amounts do not wrap, and the rest of the width is shared in proportion to the longest content
+   * of the columns.
    *
    * @param aRows
-   *        The rich text markup of the cells, row by row. The length of a cell is the
-   *        length of its texts, and the words are taken from each text separately: a line break or
-   *        an emphasis ends a text. May not be <code>null</code>.
+   *        The rich text markup of the cells, row by row. The length of a cell is the length of its
+   *        texts, and the words are taken from each text separately: a line break or an emphasis
+   *        ends a text. May not be <code>null</code>.
    * @param nHeaderRows
    *        The number of header rows at the beginning, which use a smaller font.
    * @param aCellPercent
@@ -87,8 +86,8 @@ public final class PLScriptEn16931ReferenceTest
    */
   @NonNull
   static String getEn16931ColumnWidths (@NonNull final List <?> aRows,
-                                      final int nHeaderRows,
-                                      @Nullable final Float aCellPercent)
+                                        final int nHeaderRows,
+                                        @Nullable final Float aCellPercent)
   {
     // In a row, the table has the width of its cell
     final float fContentWidth = aCellPercent == null ? CONTENT_WIDTH
@@ -167,12 +166,14 @@ public final class PLScriptEn16931ReferenceTest
   private static PLScriptInterpreter _createInterpreter ()
   {
     return new PLScriptInterpreter ().registerFunction ("en16931ColumnWidths",
-                                                        (c, a) -> getEn16931ColumnWidths (PLScriptValues.getAsList (a.get (0)),
-                                                                                        PLScriptValues.getAsBigDecimal (a.get (1))
-                                                                                                      .intValue (),
-                                                                                        a.size () > 2 && a.get (2) != null ? Float.valueOf (PLScriptValues.getAsBigDecimal (a.get (2))
-                                                                                                                                                         .floatValue ())
-                                                                                                                           : null));
+                                                        (c, a) -> getEn16931ColumnWidths (PLScriptValues.getAsList (a
+                                                                                                                     .get (0)),
+                                                                                          PLScriptValues.getAsBigDecimal (a.get (1))
+                                                                                                        .intValue (),
+                                                                                          a.size () > 2 &&
+                                                                                                                      a.get (2) != null ? Float.valueOf (PLScriptValues.getAsBigDecimal (a.get (2))
+                                                                                                                                                                       .floatValue ())
+                                                                                                                                        : null));
   }
 
   @NonNull
@@ -257,11 +258,11 @@ public final class PLScriptEn16931ReferenceTest
   }
 
   /**
-   * @return The full example invoice of EN 16931:2026 (<code>d25a-full-invoice-ubl.xml</code>), with
-   *         the names of the codes in English.
+   * @return The full example invoice of EN 16931:2026 (<code>d25a-full-invoice-ubl.xml</code>),
+   *         with the names of the codes in English.
    */
   @NonNull
-  private static Map <String, Object> _createFullInvoice () throws IOException
+  private static Map <String, Object> _createFullInvoice ()
   {
     // The EPC QR code of the credit transfer, as data URL
     final String sQRCode = "data:image/png;base64," +
@@ -330,7 +331,10 @@ public final class PLScriptEn16931ReferenceTest
                                              "objectIdentifier",
                                              "AVE:OBJ-1",
                                              "period",
-                                             _map ("start", LocalDate.of (2026, 1, 1), "end", LocalDate.of (2026, 1, 31)),
+                                             _map ("start",
+                                                   LocalDate.of (2026, 1, 1),
+                                                   "end",
+                                                   LocalDate.of (2026, 1, 31)),
                                              "buyerAccountingReference",
                                              "LINE-COST-CENTRE");
     return _map ("number",
@@ -369,7 +373,12 @@ public final class PLScriptEn16931ReferenceTest
                        "legalRegistrationIdentifier",
                        "0198:FN123456x"),
                  "buyer",
-                 _map ("name", "Buyer Ltd", "address", _address ("Buyer Street 2", "5020 Salzburg"), "vatIdentifier", "ATU87654321"),
+                 _map ("name",
+                       "Buyer Ltd",
+                       "address",
+                       _address ("Buyer Street 2", "5020 Salzburg"),
+                       "vatIdentifier",
+                       "ATU87654321"),
                  "delivery",
                  _map ("name",
                        "Delivery Site",
@@ -387,7 +396,12 @@ public final class PLScriptEn16931ReferenceTest
                        "legalRegistrationIdentifier",
                        "0198:FN999999z"),
                  "taxRepresentative",
-                 _map ("name", "Tax Rep GmbH", "address", _address ("Rep Street 3", "1020 Vienna"), "vatIdentifier", "ATU11111111"),
+                 _map ("name",
+                       "Tax Rep GmbH",
+                       "address",
+                       _address ("Rep Street 3", "1020 Vienna"),
+                       "vatIdentifier",
+                       "ATU11111111"),
                  "invoicingPeriod",
                  _map ("start", LocalDate.of (2026, 1, 1), "end", LocalDate.of (2026, 1, 31)),
                  "references",
@@ -507,7 +521,12 @@ public final class PLScriptEn16931ReferenceTest
                  "paymentTerms",
                  List.of ("Net 30 days"),
                  "supportingDocuments",
-                 List.of (_map ("reference", "DOC-916", "description", "Supporting document", "url", "https://example.org/doc")),
+                 List.of (_map ("reference",
+                                "DOC-916",
+                                "description",
+                                "Supporting document",
+                                "url",
+                                "https://example.org/doc")),
                  "specificationId",
                  "urn:cen.eu:en16931:2026",
                  "businessProcess",
@@ -520,18 +539,20 @@ public final class PLScriptEn16931ReferenceTest
     // The widths of the tables of the minimal invoice
     assertEquals ("46.30191% 53.69809%",
                   getEn16931ColumnWidths (List.of (List.of ("Invoice issue date", "January 15, 2026"),
-                                                 List.of ("Invoice currency code", "EUR"),
-                                                 List.of ("Invoice type code", "380 — Commercial invoice")),
-                                        0,
-                                        Float.valueOf (100)));
+                                                   List.of ("Invoice currency code", "EUR"),
+                                                   List.of ("Invoice type code", "380 — Commercial invoice")),
+                                          0,
+                                          Float.valueOf (100)));
     assertEquals ("48.340454% 51.659542%",
                   getEn16931ColumnWidths (List.of (List.of ("Amount due", "€\u00a0120.00")), 0, Float.valueOf (42)));
   }
 
   @Test
-  public void testFullInvoice () throws PDFCreationException, IOException
+  public void testFullInvoice () throws PDFCreationException
   {
-    PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT, Map.of ("invoice", _createFullInvoice ())),
+    PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT,
+                                                                               Map.of ("invoice",
+                                                                                       _createFullInvoice ())),
                                            "en16931/full-invoice-en.pdf");
   }
 
@@ -554,7 +575,9 @@ public final class PLScriptEn16931ReferenceTest
     try (final PDDocument aDoc = Loader.loadPDF (aFile))
     {
       final String sText = new PDFTextStripper ().getText (aDoc);
-      assertTrue (sText, sText.contains ("Rechnungsdatum 15. Jänner 2026") || sText.contains ("Rechnungsdatum 15. Januar 2026"));
+      assertTrue (sText,
+                  sText.contains ("Rechnungsdatum 15. Jänner 2026") ||
+                         sText.contains ("Rechnungsdatum 15. Januar 2026"));
       assertTrue (sText, sText.contains ("Invoice currency code"));
     }
   }
@@ -563,7 +586,8 @@ public final class PLScriptEn16931ReferenceTest
   public void testMinimalInvoice () throws PDFCreationException
   {
     PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT,
-                                                                                Map.of ("invoice", _createMinimalInvoice ())),
+                                                                               Map.of ("invoice",
+                                                                                       _createMinimalInvoice ())),
                                            "en16931/minimal-invoice-en.pdf");
   }
 }
