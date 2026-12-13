@@ -45,6 +45,7 @@ import com.helger.pdflayout.base.EPLPlaceholder;
 import com.helger.pdflayout.base.IPLHasHorizontalAlignment;
 import com.helger.pdflayout.base.IPLSplittableObject;
 import com.helger.pdflayout.base.PLElementWithSize;
+import com.helger.pdflayout.base.PLPlaceholderHelper;
 import com.helger.pdflayout.base.PLSplitResult;
 import com.helger.pdflayout.debug.PLDebugLog;
 import com.helger.pdflayout.pdfbox.PDPageContentStreamWithCache;
@@ -448,10 +449,14 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     {
       // Use the approximations from the placeholders. All placeholders start with "${", so a text
       // without it does not need to be searched for each placeholder.
-      if (m_sOriginalText.indexOf ("${") < 0)
+      // Without replacement the placeholders are shown as they are
+      if (!m_bReplacePlaceholder || m_sOriginalText.indexOf ("${") < 0)
         sTextToFit = m_sOriginalText;
       else
-        sTextToFit = StringReplace.replaceMultiple (m_sOriginalText, ESTIMATION_REPLACEMENTS);
+      {
+        // Like when rendering: escaped placeholders are shown as they are
+        sTextToFit = PLPlaceholderHelper.replace (m_sOriginalText, ESTIMATION_REPLACEMENTS);
+      }
     }
     internalSetPreparedLines (m_aLoadedFont.getFitToWidth (sTextToFit, fFontSize, fAvailableWidth));
 
@@ -690,7 +695,7 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     if (m_bReplacePlaceholder)
     {
       final String sOrigText = m_sOriginalText;
-      final String sDisplayText = StringReplace.replaceMultiple (sOrigText, aCtx.getAllPlaceholders ());
+      final String sDisplayText = PLPlaceholderHelper.replace (sOrigText, aCtx.getAllPlaceholders ());
       if (!sOrigText.equals (sDisplayText))
       {
         // Something changed

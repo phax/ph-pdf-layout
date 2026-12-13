@@ -18,7 +18,8 @@
 
 -->
 <!-- Port of PLPageSetTest: the variable "test" selects the test case, "header" and "footer" are the repeated
-     header and footer texts, "placeholders" is the text with all placeholders and "lines" are 80 numbered lines -->
+     header and footer texts and "lines" are 80 numbered lines. The placeholders are written in the script:
+     placeholders in values of expressions are not replaced. -->
 <document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
           leading-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 5 : null}"
           trailing-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 10 : null}"
@@ -109,7 +110,7 @@
         <placeholder name="custom-var" value="ph-pdf-layout is cool :)" />
         <header>
           <box h-align="center" border="1 green">
-            <text replace-placeholders="true" fill-color="pink">#{placeholders}</text>
+            <text replace-placeholders="true" fill-color="pink">${pageset-index} / ${pageset-number} / ${pageset-count} / ${pageset-page-index} / ${pageset-page-number} / ${pageset-page-count} / ${total-page-index} / ${total-page-number} / ${total-page-count} / ${custom-var}</text>
           </box>
         </header>
         <text splittable="true">#{lines}</text>

@@ -207,6 +207,7 @@ primary   := number | string | 'true' | 'false' | 'null'
 | `sqrt(x)` | square root |
 | `alpha(n)` | 0-based index as letters: `a` ... `z`, `aa`, ... |
 | `raw(s)` | marks a string as rich text markup, so it is not escaped (see `<richtext>`) |
+| `placeholder(name)` | a page placeholder like `${total-page-count}` that is not escaped, so it is replaced in texts with `replace-placeholders="true"` (see `<placeholder>`) |
 | `escapeMarkup(s)` | escapes the markup characters of `s`, to build markup from values: `raw('**' + escapeMarkup(name) + '**')` |
 
 The rounding `mode` is one of `half-up` (the default), `half-down`, `half-even` (banker's
@@ -428,6 +429,11 @@ content; several elements are stacked in a vbox), followed by content elements. 
 `<placeholder name value>` defines a custom placeholder for this page set: `${name}` is replaced by
 `value` in all texts with `replace-placeholders="true"`, like the built-in `${total-page-count}`
 etc. The name consists of letters, digits, `.`, `_` and `-`.
+
+Only placeholders written in the script are replaced: values of expressions (`#{...}`) are escaped,
+so `${total-page-count}` in the data is shown as it is (see section 11). To create a placeholder in
+an expression, use `placeholder(name)`, e.g. `#{placeholder ('total-page-count')}`; like `raw()`
+it must be the whole value of the expression. `$${` in the script shows `${` without replacing it.
 
 ```xml
 <pageset>
@@ -774,8 +780,11 @@ Further rules:
   `AbstractPLExternalLink.getAllowedURISchemes ()` (default: http, https, mailto, tel, ftp, ftps);
   other links are an error. Internal links (`#anchor`) are always allowed. To show an untrusted URL as text instead, check it in the script
   (see `safeLink` in section 9).
-* Placeholders like `${total-page-count}` in texts with `replace-placeholders="true"` are also
-  replaced if they come from the data.
+* Placeholders like `${total-page-count}` are only replaced if they are written in the script or
+  created with `placeholder(name)`. In texts with `replace-placeholders="true"` the values of
+  expressions are escaped (`${` becomes `$${`, which ph-pdf-layout shows as `${`; in rich text a
+  `{` escaped as `\{` never starts a placeholder), so a placeholder in the data is shown as it is.
+  The values of placeholders are not searched for further placeholders.
 
 ## 12. Implementation architecture
 

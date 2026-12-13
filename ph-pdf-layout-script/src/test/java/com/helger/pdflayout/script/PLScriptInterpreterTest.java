@@ -669,6 +669,33 @@ public final class PLScriptInterpreterTest
   }
 
   @Test
+  public void testPlaceholdersFromDataAreNotReplaced () throws Exception
+  {
+    // Values from the data are shown as they are, the placeholders of the script are replaced
+    final Map <String, ?> aData = Map.of ("v", "${total-page-count}", "w", "$${x}");
+    final String sXML = _doc ("<placeholder name='ph' value='#{v}' />" +
+                              "<text replace-placeholders='true'>A ${total-page-number}/${total-page-count} #{v} #{w}</text>" +
+                              "<richtext replace-placeholders='true'>B ${total-page-count} #{v} #{w}</richtext>" +
+                              "<richtext replace-placeholders='true'>C #{raw ('**' + escapeMarkup (v) + '**')}</richtext>" +
+                              "<text replace-placeholders='true'>D #{placeholder ('total-page-count')} ${ph}</text>" +
+                              "<richtext replace-placeholders='true'>E #{placeholder ('total-page-count')}</richtext>" +
+                              "<text>F ${total-page-count} #{v} #{w}</text>" +
+                              "<richtext>G #{v}</richtext>");
+    _assertContains (_renderAndGetText (sXML, aData, "script-placeholder-protection.pdf"),
+                     "A 1/1 ${total-page-count} $${x}",
+                     "B 1 ${total-page-count} $${x}",
+                     "C ${total-page-count}",
+                     // The value of a placeholder is not searched again
+                     "D 1 ${total-page-count}",
+                     "E 1",
+                     // Without replacement nothing is escaped
+                     "F ${total-page-count} ${total-page-count} $${x}",
+                     "G ${total-page-count}");
+
+    _assertError (_doc ("<text>#{placeholder ('a b')}</text>"), null, "Invalid placeholder name 'a b'", null);
+  }
+
+  @Test
   public void testEscapeMarkup ()
   {
     final String sOriginal = "a*b**c__d_e`f~~g~h{color:#ff0000}i\\j\\*k{_}";

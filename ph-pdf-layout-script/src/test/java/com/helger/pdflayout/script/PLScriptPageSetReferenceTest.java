@@ -23,7 +23,6 @@ import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
-import com.helger.pdflayout.base.EPLPlaceholder;
 
 /**
  * Creates the reference PDFs of <code>PLPageSetTest</code> (ph-pdf-layout) with the script
@@ -38,19 +37,6 @@ public final class PLScriptPageSetReferenceTest
 
   private static void _compare (@NonNull final String sTest) throws PDFCreationException
   {
-    final StringBuilder aPlaceholders = new StringBuilder ();
-    for (final EPLPlaceholder e : new EPLPlaceholder [] { EPLPlaceholder.PAGESET_INDEX,
-                                                          EPLPlaceholder.PAGESET_NUMBER,
-                                                          EPLPlaceholder.PAGESET_COUNT,
-                                                          EPLPlaceholder.PAGESET_PAGE_INDEX,
-                                                          EPLPlaceholder.PAGESET_PAGE_NUMBER,
-                                                          EPLPlaceholder.PAGESET_PAGE_COUNT,
-                                                          EPLPlaceholder.TOTAL_PAGE_INDEX,
-                                                          EPLPlaceholder.TOTAL_PAGE_NUMBER,
-                                                          EPLPlaceholder.TOTAL_PAGE_COUNT })
-      aPlaceholders.append (e.getVariable ()).append (" / ");
-    aPlaceholders.append ("${custom-var}");
-
     final StringBuilder aLines = new StringBuilder ();
     for (int i = 0; i < 80; ++i)
       aLines.append ("Line ").append (i).append ('\n');
@@ -59,7 +45,6 @@ public final class PLScriptPageSetReferenceTest
     aData.put ("test", sTest);
     aData.put ("header", "This is a page header that is repeated on every page.\nIt can have multiple lines etc.\n");
     aData.put ("footer", "This is a page footer that is repeated on every page.\nIt can have multiple lines etc.\n");
-    aData.put ("placeholders", aPlaceholders.toString ());
     aData.put ("lines", aLines.toString ());
     PLScriptTestComparer.renderAndCompare (new PLScriptInterpreter ().createLayout (SCRIPT, aData),
                                            "plpageset/" + sTest + ".pdf");

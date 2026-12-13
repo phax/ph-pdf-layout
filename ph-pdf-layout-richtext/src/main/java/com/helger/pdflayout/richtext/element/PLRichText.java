@@ -36,7 +36,6 @@ import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.annotation.style.ReturnsMutableCopy;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.state.EChange;
-import com.helger.base.string.StringReplace;
 import com.helger.base.tostring.ToStringGenerator;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
@@ -48,6 +47,7 @@ import com.helger.pdflayout.base.IPLHasHorizontalAlignment;
 import com.helger.pdflayout.base.IPLSplittableObject;
 import com.helger.pdflayout.base.PLColor;
 import com.helger.pdflayout.base.PLElementWithSize;
+import com.helger.pdflayout.base.PLPlaceholderHelper;
 import com.helger.pdflayout.base.PLSplitResult;
 import com.helger.pdflayout.pdfbox.PDPageContentStreamWithCache;
 import com.helger.pdflayout.render.PLAnchorRegistry;
@@ -240,7 +240,7 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     for (final PLRichTextRun aRun : m_aRuns)
     {
       final String sText = aRun.getText ();
-      final String sReplaced = StringReplace.replaceMultiple (sText, aReplacements);
+      final String sReplaced = PLPlaceholderHelper.replace (sText, aReplacements);
       if (sReplaced.equals (sText))
         ret.add (aRun);
       else
