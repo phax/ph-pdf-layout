@@ -26,7 +26,7 @@
     <relativePath />
   </parent>
   <artifactId>ph-pdf-layout-bom</artifactId>
-  <version>8.5.0-SNAPSHOT</version>
+  <version>8.5.0</version>
   <packaging>pom</packaging>
   <name>ph-pdf-layout-bom</name>
   <description>Bill of Materials for all ph-pdf-layout artifacts</description>
@@ -70,4 +70,8 @@
       </dependency>
     </dependencies>
   </dependencyManagement>
+
+  <scm>
+    <tag>ph-pdf-layout-parent-pom-8.5.0</tag>
+  </scm>
 </project>
