@@ -228,6 +228,22 @@ public final class PLScriptRegressionTest
   }
 
   @Test
+  public void testXMLErrorIsReported ()
+  {
+    try
+    {
+      PLScript.parse ("<document " + NS + "><pageset></document>");
+      fail ();
+    }
+    catch (final PLScriptException ex)
+    {
+      // The reason of the XML parser is part of the message
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().startsWith ("Failed to parse the script XML: "));
+      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("pageset"));
+    }
+  }
+
+  @Test
   public void testCloneKeepsProtectedBuiltIns ()
   {
     final PLScriptFunctionRegistry aClone = PLScriptFunctionRegistry.createWithBuiltIns ().getClone ();

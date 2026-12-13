@@ -353,7 +353,10 @@ public final class PLScriptSecurityTest
     }
     catch (final PLScriptException ex)
     {
-      assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("The elements are nested too deeply"));
+      // Since JDK 25 the XML parser has the same limit of 100 levels ("jdk.xml.maxElementDepth")
+      assertTrue (ex.getMessage (),
+                  ex.getDetailMessage ().contains ("The elements are nested too deeply") ||
+                                    ex.getDetailMessage ().contains ("jdk.xml.maxElementDepth"));
     }
 
     // Recursive macros with nested elements

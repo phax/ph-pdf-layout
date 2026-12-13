@@ -16,9 +16,10 @@
  */
 package com.helger.pdflayout.script;
 
-import java.util.Map;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -35,6 +36,7 @@ import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.collection.commons.ICommonsOrderedSet;
+import com.helger.diagnostics.error.IError;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.script.expr.IPLExpression;
 import com.helger.pdflayout.script.expr.PLExpressionParser;
@@ -44,6 +46,8 @@ import com.helger.xml.microdom.IMicroAttribute;
 import com.helger.xml.microdom.IMicroDocument;
 import com.helger.xml.microdom.IMicroElement;
 import com.helger.xml.microdom.serialize.MicroReader;
+import com.helger.xml.sax.CollectingSAXErrorHandler;
+import com.helger.xml.serialize.read.SAXReaderSettings;
 
 /**
  * A parsed script. Create it with {@link #read(IReadableResource)}, {@link #parse(String)} or
@@ -637,6 +641,18 @@ public final class PLScript
     return _parse (aDoc.getClone ());
   }
 
+  /**
+   * @return An exception with the first error of the XML parser, e.g. the reason why the XML is not
+   *         well-formed or a limit of the parser.
+   */
+  @NonNull
+  private static PLScriptException _getReadException (@NonNull final String sMessage,
+                                                      @NonNull final CollectingSAXErrorHandler aErrors)
+  {
+    final IError aError = aErrors.getErrorList ().getFirstOrNull ();
+    return new PLScriptException (aError == null ? sMessage : sMessage + ": " + aError.getAsString (Locale.ROOT));
+  }
+
   @NonNull
   private static PLScript _parse (@NonNull final IMicroDocument aDoc)
   {
@@ -743,9 +759,10 @@ public final class PLScript
   public static PLScript parse (@NonNull final String sXML)
   {
     ValueEnforcer.notNull (sXML, "XML");
-    final IMicroDocument aDoc = MicroReader.readMicroXML (sXML);
+    final CollectingSAXErrorHandler aErrors = new CollectingSAXErrorHandler ();
+    final IMicroDocument aDoc = MicroReader.readMicroXML (sXML, new SAXReaderSettings ().setErrorHandler (aErrors));
     if (aDoc == null)
-      throw new PLScriptException ("Failed to parse the script XML");
+      throw _getReadException ("Failed to parse the script XML", aErrors);
     return _parse (aDoc);
   }
 
@@ -762,9 +779,10 @@ public final class PLScript
   public static PLScript read (@NonNull final IReadableResource aRes)
   {
     ValueEnforcer.notNull (aRes, "Resource");
-    final IMicroDocument aDoc = MicroReader.readMicroXML (aRes);
+    final CollectingSAXErrorHandler aErrors = new CollectingSAXErrorHandler ();
+    final IMicroDocument aDoc = MicroReader.readMicroXML (aRes, new SAXReaderSettings ().setErrorHandler (aErrors));
     if (aDoc == null)
-      throw new PLScriptException ("Failed to read the script XML from " + aRes.getPath ());
+      throw _getReadException ("Failed to read the script XML from " + aRes.getPath (), aErrors);
     return _parse (aDoc);
   }
 }
