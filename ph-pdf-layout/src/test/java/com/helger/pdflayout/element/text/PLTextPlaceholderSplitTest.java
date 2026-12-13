@@ -16,6 +16,8 @@
  */
 package com.helger.pdflayout.element.text;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -27,41 +29,67 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.Test;
 
 import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.base.EPLPlaceholder;
 import com.helger.pdflayout.base.PLPageSet;
 import com.helger.pdflayout.spec.FontSpec;
 import com.helger.pdflayout.spec.PreloadFont;
 
 /**
- * Test escaped placeholders in a {@link PLText} that is split over pages.
+ * Test the placeholders of {@link PLText}, also when the text is split over pages.
  *
  * @author Philip Helger
  */
 public final class PLTextPlaceholderSplitTest
 {
+  private static final FontSpec FONT = new FontSpec (PreloadFont.REGULAR, 10);
+  private static final String LITERAL = "$" + "{total-page-count}";
+
   @Test
-  public void testEscapedPlaceholderInSplitText () throws Exception
+  public void testText ()
   {
-    final String sEscaped = "$$" + "{total-page-count}";
-    final StringBuilder aSB = new StringBuilder ("START " + sEscaped + "\n");
+    final PLText aText = new PLText ("Page ", FONT).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                                                  .addText (" of ")
+                                                  .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                  .addText (" ")
+                                                  .addPlaceholder ("custom");
+    assertTrue (aText.hasPlaceholders ());
+    assertEquals ("Page " +
+                  EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () +
+                  " of " +
+                  EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable () +
+                  " $" +
+                  "{custom}",
+                  aText.getText ());
+    // Plain text is never a placeholder
+    assertFalse (new PLText (LITERAL, FONT).hasPlaceholders ());
+    // The internal markers are no valid text
+    assertEquals ("a�b", new PLText ("a﷐b", FONT).getText ());
+  }
+
+  @Test
+  public void testPlaceholderInSplitText () throws Exception
+  {
+    final PLText aText = new PLText ("START ", FONT).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT)
+                                                   .addText (" " + LITERAL + "\n");
     for (int i = 0; i < 120; ++i)
-      aSB.append ("Line ").append (i).append ('\n');
-    aSB.append ("END " + sEscaped);
+      aText.addText ("Line " + i + "\n");
+    aText.addText ("END ").addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT).addText (" " + LITERAL);
+    aText.setVertSplittable (true);
 
     final PLPageSet aPS = new PLPageSet (PDRectangle.A5);
-    aPS.addElement (new PLText (aSB.toString (), new FontSpec (PreloadFont.REGULAR, 10)).setReplacePlaceholder (true)
-                                                                                        .setVertSplittable (true));
+    aPS.addElement (aText);
     final File aFile = new File ("pdf/pltext/placeholder-split.pdf");
     aFile.getParentFile ().mkdirs ();
     new PageLayoutPDF ().addPageSet (aPS).renderTo (aFile);
 
     try (final PDDocument aDoc = Loader.loadPDF (aFile))
     {
-      assertTrue (aDoc.getNumberOfPages () > 1);
+      final int nPages = aDoc.getNumberOfPages ();
+      assertTrue (nPages > 1);
       final String sText = new PDFTextStripper ().getText (aDoc);
-      // The escaped placeholder is shown literally on the first and on the last page
-      final String sLiteral = "$" + "{total-page-count}";
-      assertTrue (sText, sText.contains ("START " + sLiteral));
-      assertTrue (sText, sText.contains ("END " + sLiteral));
+      // The placeholder is replaced on the first and on the last page, the plain text stays
+      assertTrue (sText, sText.contains ("START " + nPages + " " + LITERAL));
+      assertTrue (sText, sText.contains ("END " + nPages + " " + LITERAL));
     }
   }
 }

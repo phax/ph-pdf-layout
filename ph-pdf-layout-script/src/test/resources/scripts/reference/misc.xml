@@ -66,7 +66,7 @@
       <pageset margin="50 30" padding="15">
         <header><text border-bottom="1 black" text-align="center">Das ist die Kopfzeile</text></header>
         <footer>
-          <text replace-placeholders="true" border-top="1 black" text-align="center">Das ist die Fusszeile, Seite ${total-page-number} von ${total-page-count}</text>
+          <text border-top="1 black" text-align="center">Das ist die Fusszeile, Seite <placeholder id="total-page-number"/> von <placeholder id="total-page-count"/></text>
         </footer>
         <text>Zeile 1</text>
         <hbox>
@@ -109,8 +109,8 @@
       <pageset size="A4" orientation="landscape" margin="50 30" padding="15">
         <header><text border-bottom="1 black" text-align="center">Das ist die Kopfzeile3</text></header>
         <footer>
-          <!-- ${pages-1} is calculated by the customizer of the interpreter -->
-          <text replace-placeholders="true" border-top="1 black" text-align="center">Das ist die Fusszeile3, Seite ${pageset-page-number} von ${pageset-page-count} bzw. ${total-page-number} von ${total-page-count}; my value: ${pages-1}</text>
+          <!-- The placeholder pages-1 is calculated by the customizer of the interpreter -->
+          <text border-top="1 black" text-align="center">Das ist die Fusszeile3, Seite <placeholder id="pageset-page-number"/> von <placeholder id="pageset-page-count"/> bzw. <placeholder id="total-page-number"/> von <placeholder id="total-page-count"/>; my value: <placeholder id="pages-1"/></text>
         </footer>
         <text>Zeile 1<br />
           <br />
@@ -128,7 +128,7 @@
       <pageset margin="20 30 40 10" padding="20 30 40 10" fill-color="#eeeeee">
         <header><text border="1 black" padding="4 0" text-align="center">Headline</text></header>
         <footer>
-          <text replace-placeholders="true" border="1 black" margin-top="10" padding="4 10" text-align="right">Page ${total-page-number} of ${total-page-count}</text>
+          <text border="1 black" margin-top="10" padding="4 10" text-align="right">Page <placeholder id="total-page-number"/> of <placeholder id="total-page-count"/></text>
         </footer>
         <hbox>
           <text text-align="center" padding="0 20">#{lid}</text>
@@ -187,7 +187,7 @@
           <text font-size="9" border-bottom="1 #999999" padding="0 0 4 0" text-align="center">ph-pdf-layout 8.2.0 - feature showcase</text>
         </header>
         <footer>
-          <text font-size="9" replace-placeholders="true" border-top="1 #999999" padding="4 0 0 0" text-align="center">Page ${total-page-number} of ${total-page-count}</text>
+          <text font-size="9" border-top="1 #999999" padding="4 0 0 0" text-align="center">Page <placeholder id="total-page-number"/> of <placeholder id="total-page-count"/></text>
         </footer>
         <spacer height="60" />
         <text style="h1" text-align="center" anchor="toc">Table of Contents</text>

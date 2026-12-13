@@ -40,7 +40,7 @@
 
   <pageset size="A4" margin="20mm">
     <footer>
-      <text style="small" text-align="right" replace-placeholders="true">Page ${total-page-number} of ${total-page-count}</text>
+      <text style="small" text-align="right">Page <placeholder id="total-page-number"/> of <placeholder id="total-page-count"/></text>
     </footer>
 
     <text style="h1">Invoice #{invoice.number}</text>

@@ -465,10 +465,10 @@ public class PLScriptInterpreter
 
   /**
    * Set a customizer that is called before each page of every page set is rendered, e.g. to add
-   * placeholders that are calculated from the page numbers. Placeholders like
-   * <code>${pages-1}</code> are passed through by the script and replaced by the rendering engine
-   * in texts with <code>replace-placeholders="true"</code>. The placeholders of
-   * <code>&lt;placeholder&gt;</code> are added before the customizer is called.
+   * placeholders that are calculated from the page numbers. A text shows such a placeholder with
+   * <code>&lt;placeholder id="pages-1"/&gt;</code>; the value is added under the name
+   * <code>${pages-1}</code>. The values of <code>&lt;placeholder-value&gt;</code> are added before
+   * the customizer is called.
    *
    * <pre>
    * aInterpreter.setPreRenderContextCustomizer (aCtx -&gt; {

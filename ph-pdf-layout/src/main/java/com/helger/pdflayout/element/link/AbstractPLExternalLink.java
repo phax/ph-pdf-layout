@@ -162,7 +162,7 @@ public abstract class AbstractPLExternalLink <IMPLTYPE extends AbstractPLExterna
    *        checked.
    * @throws IllegalArgumentException
    *         if the URI is malformed or uses a scheme that is not in the allowlist.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   public static void checkURIScheme (@Nullable final String sURI)
   {

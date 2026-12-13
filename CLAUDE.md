@@ -38,6 +38,10 @@ Elements flow top-down within a page set and automatically split across pages wh
 
 Negative intermediate sizes (e.g. `-2.0` for height) are legitimate during preparation when elements with padding/border exceed available space. The commented-out `ValueEnforcer` checks in `SizeSpec` and `PreparationContext` are intentionally disabled.
 
+### Placeholders
+
+Page placeholders (`EPLPlaceholder`, e.g. the page count, and custom ones) are parts of a text since v8.5.0, never `${...}` inside the text (that is plain text; `setReplacePlaceholder` is a deprecated no-op). `PLText.addPlaceholder` stores a placeholder as a Unicode noncharacter (U+FDD0 + index, max 32 different per text) in the text; `LoadedFont.getFitToWidth` measures it with the width of its estimation, so the markers survive line wrapping and splitting, and `beforeRender` replaces them with the values of the page. In rich text a placeholder is a run (`PLRichTextRun.createPlaceholder`, markup `{placeholder:name}`), laid out as one unbreakable segment; for rendering its value is merged with the neighbouring runs of the same style, so the output is the same as for plain text. The script language creates them only from `<placeholder id>` elements.
+
 ### Element Hierarchy
 
 - **Block elements** (`AbstractPLBlockElement`): `PLText`, `PLBox`, `PLVBox`, `PLHBox`, `PLTable`, `PLBulletPointList`, `PLImage`

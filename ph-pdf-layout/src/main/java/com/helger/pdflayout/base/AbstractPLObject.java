@@ -197,7 +197,7 @@ public abstract class AbstractPLObject <IMPLTYPE extends AbstractPLObject <IMPLT
    * @param aSource
    *        The object to take the identity from. May not be <code>null</code>.
    * @return this for chaining
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   protected final IMPLTYPE internalCopyIdentityFrom (@NonNull final IPLObject <?> aSource)

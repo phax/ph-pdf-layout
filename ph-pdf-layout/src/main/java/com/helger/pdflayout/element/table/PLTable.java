@@ -249,7 +249,7 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
    *        The factory for the empty row, e.g. for a subclass of {@link PLTableRow}. May not be
    *        <code>null</code>.
    * @return the added table row and never <code>null</code>.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   public PLTableRow addAndReturnRow (@NonNull final Iterable <? extends PLTableCell> aCells,
@@ -271,7 +271,7 @@ public class PLTable extends AbstractPLRenderableObject <PLTable> implements
    *        The factory for the empty row, e.g. for a subclass of {@link PLTableRow}. May not be
    *        <code>null</code>.
    * @return the added table row and never <code>null</code>.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   public PLTableRow addAndReturnRow (@NonNull final Iterable <? extends PLTableCell> aCells,

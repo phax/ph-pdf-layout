@@ -278,7 +278,7 @@
       <box margin-top="28.346457" margin-bottom="4">
         <vbox>
           <box style="block">
-            <richtext font-size="7.5" style="faint" replace-placeholders="true">#{invoice.seller.name} · #{labels.invoice} #{invoice.number}</richtext>
+            <richtext font-size="7.5" style="faint">#{invoice.seller.name} · #{labels.invoice} #{invoice.number}</richtext>
           </box>
         </vbox>
       </box>
@@ -288,7 +288,7 @@
         <box margin-top="4">
           <vbox>
             <box style="block">
-              <richtext font-size="7.5" style="faint" replace-placeholders="true">#{invoice.number} · #{labels.page} ${total-page-number} #{labels.pageOf} ${total-page-count}</richtext>
+              <richtext font-size="7.5" style="faint">#{invoice.number} · #{labels.page} <placeholder id="total-page-number"/> #{labels.pageOf} <placeholder id="total-page-count"/></richtext>
             </box>
           </vbox>
         </box>

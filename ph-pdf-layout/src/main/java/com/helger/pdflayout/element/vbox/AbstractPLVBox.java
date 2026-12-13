@@ -696,7 +696,7 @@ public abstract class AbstractPLVBox <IMPLTYPE extends AbstractPLVBox <IMPLTYPE>
    *        The new element. Must be prepared. May not be <code>null</code>.
    * @return The difference of the height of this VBox by the replacement. Positive if the VBox got
    *         higher.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   public final float internalReplacePreparedRowElement (@Nonnegative final int nIndex,
                                                         @NonNull final IPLRenderableObject <?> aNewElement)

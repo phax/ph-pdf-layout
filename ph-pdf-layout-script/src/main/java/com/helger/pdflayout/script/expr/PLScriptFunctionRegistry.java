@@ -957,10 +957,6 @@ public class PLScriptFunctionRegistry
       _checkArgCount ("raw", a, 1, 1);
       return new PLRawMarkup (PLScriptValues.getAsString (a.get (0)));
     });
-    register ("placeholder", (c, a) -> {
-      _checkArgCount ("placeholder", a, 1, 1);
-      return new PLRawPlaceholder (PLScriptValues.getAsString (a.get (0)).trim ());
-    });
   }
 
   /**

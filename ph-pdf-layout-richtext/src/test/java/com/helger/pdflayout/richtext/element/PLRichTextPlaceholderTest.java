@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Philip Helger (www.helger.com)
+ * Copyright (C) 2014-2026 Philip Helger (www.helger.com)
  * philip[at]helger[dot]com
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -16,7 +16,7 @@
  */
 package com.helger.pdflayout.richtext.element;
 
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -25,15 +25,20 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.jspecify.annotations.NonNull;
 import org.junit.Test;
 
 import com.helger.base.io.nonblocking.NonBlockingByteArrayOutputStream;
+import com.helger.collection.commons.ICommonsList;
 import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.PLColor;
 import com.helger.pdflayout.base.PLPageSet;
 import com.helger.pdflayout.element.text.PLText;
+import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
+import com.helger.pdflayout.richtext.run.PLRichTextRun;
+import com.helger.pdflayout.richtext.run.PLRichTextRunBuilder;
 import com.helger.pdflayout.spec.FontSpec;
 import com.helger.pdflayout.spec.PreloadFont;
 
@@ -44,45 +49,76 @@ import com.helger.pdflayout.spec.PreloadFont;
  */
 public final class PLRichTextPlaceholderTest
 {
-  private static String _getPageText (final boolean bReplacePlaceholder, final int nPage) throws IOException,
-                                                                                         PDFCreationException
-  {
-    final PLPageSet aPS = new PLPageSet (PDRectangle.A6).setMargin (20);
-    for (int i = 0; i < 40; ++i)
-      aPS.addElement (new PLText ("line " + i, new FontSpec (PreloadFont.REGULAR, 10f)));
-    aPS.setPageFooter (PLRichText.createFromMarkup ("**Page** $\\{total-page-number\\} of $\\{total-page-count\\}",
-                                                    PLFontFamily.regular (),
-                                                    8f,
-                                                    PLColor.BLACK)
-                                 .setReplacePlaceholder (bReplacePlaceholder));
+  private static final String LITERAL = "$" + "{total-page-count}";
 
+  @NonNull
+  private static String _getText (@NonNull final PLPageSet aPS, final int nPage) throws IOException,
+                                                                                  PDFCreationException
+  {
     try (final NonBlockingByteArrayOutputStream aOS = new NonBlockingByteArrayOutputStream ())
     {
       new PageLayoutPDF ().addPageSet (aPS).renderTo (aOS);
       try (final PDDocument aDoc = Loader.loadPDF (aOS.toByteArray ()))
       {
         final PDFTextStripper aStripper = new PDFTextStripper ();
-        aStripper.setStartPage (nPage);
-        aStripper.setEndPage (nPage);
+        if (nPage > 0)
+        {
+          aStripper.setStartPage (nPage);
+          aStripper.setEndPage (nPage);
+        }
         return aStripper.getText (aDoc);
       }
     }
   }
 
-  @Test
-  public void testReplaced () throws IOException, PDFCreationException
+  @NonNull
+  private static PLPageSet _createPageSetWithFooter ()
   {
-    final String sPage1 = _getPageText (true, 1);
-    assertTrue (sPage1, sPage1.contains ("Page 1 of 2"));
-    final String sPage2 = _getPageText (true, 2);
-    assertTrue (sPage2, sPage2.contains ("Page 2 of 2"));
+    final PLPageSet aPS = new PLPageSet (PDRectangle.A6).setMargin (20);
+    for (int i = 0; i < 40; ++i)
+      aPS.addElement (new PLText ("line " + i, new FontSpec (PreloadFont.REGULAR, 10f)));
+    aPS.setPageFooter (PLRichText.createFromMarkup ("**Page** {placeholder:total-page-number} of {placeholder:total-page-count} " +
+                                                    "$\\{total-page-count\\}",
+                                                    PLFontFamily.regular (),
+                                                    8f,
+                                                    PLColor.BLACK));
+    return aPS;
   }
 
   @Test
-  public void testNotReplacedByDefault () throws IOException, PDFCreationException
+  public void testMarkupToken ()
   {
-    final String sPage1 = _getPageText (false, 1);
-    assertTrue (sPage1, sPage1.contains ("${total-page-number}"));
-    assertFalse (sPage1, sPage1.contains ("Page 1 of"));
+    final ICommonsList <PLRichTextRun> aRuns = new PLRichTextRunBuilder (PLFontFamily.regular (), 10f, PLColor.BLACK).build (new PLMarkupParser ().parse ("a {placeholder:total-page-count} \\{placeholder:x\\}"));
+    assertEquals (3, aRuns.size ());
+    assertTrue (aRuns.get (1).isPlaceholder ());
+    assertEquals (LITERAL, aRuns.get (1).getPlaceholder ());
+    // An escaped token is text
+    assertEquals (" {placeholder:x}", aRuns.get (2).getText ());
+  }
+
+  @Test
+  public void testReplaced () throws IOException, PDFCreationException
+  {
+    // The placeholder token is replaced, "${...}" in the text is plain text
+    final String sPage1 = _getText (_createPageSetWithFooter (), 1);
+    assertTrue (sPage1, sPage1.contains ("Page 1 of 2 " + LITERAL));
+    final String sPage2 = _getText (_createPageSetWithFooter (), 2);
+    assertTrue (sPage2, sPage2.contains ("Page 2 of 2 " + LITERAL));
+  }
+
+  @Test
+  public void testPlaceholderInSplitText () throws IOException, PDFCreationException
+  {
+    final StringBuilder aSB = new StringBuilder ("START {placeholder:total-page-count}  \n");
+    for (int i = 0; i < 120; ++i)
+      aSB.append ("Line ").append (i).append ("  \n");
+    aSB.append ("END {placeholder:total-page-count}");
+    final PLPageSet aPS = new PLPageSet (PDRectangle.A5);
+    aPS.addElement (PLRichText.createFromMarkup (aSB.toString (), PLFontFamily.regular (), 10, PLColor.BLACK));
+
+    final String sText = _getText (aPS, -1);
+    // The number of pages is the number of the last "Line"
+    assertTrue (sText, sText.contains ("START 3"));
+    assertTrue (sText, sText.contains ("END 3"));
   }
 }

@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntFunction;
 
 import org.apache.pdfbox.pdmodel.font.PDCIDFont;
 import org.apache.pdfbox.pdmodel.font.PDFont;
@@ -359,6 +360,7 @@ public class LoadedFont
   private void _getLineFitToWidthForward (@NonNull final String sLine,
                                           @Nonnegative final float fFontSize,
                                           @Nonnegative final float fMaxWidth,
+                                          @Nullable final IntFunction <String> aSpecialCodePoints,
                                           @NonNull final List <TextAndWidthSpec> ret) throws IOException
   {
     String sCurLine = sLine;
@@ -373,7 +375,11 @@ public class LoadedFont
     while (nCodePointOffset < sCurLine.length ())
     {
       final int nCodePoint = sCurLine.codePointAt (nCodePointOffset);
-      final float fCodePointWidth = PLConvert.getForFontSize (_getCodePointWidth (nCodePoint), fFontSize);
+      // A special code point has the width of its replacement text
+      final String sSpecial = aSpecialCodePoints == null ? null : aSpecialCodePoints.apply (nCodePoint);
+      final float fCodePointWidth = sSpecial != null ? getStringWidth (sSpecial, fFontSize)
+                                                     : PLConvert.getForFontSize (_getCodePointWidth (nCodePoint),
+                                                                                 fFontSize);
       if (Character.isWhitespace (nCodePoint))
       {
         // Whitespace is considered a word break and allows us to break the line
@@ -440,6 +446,35 @@ public class LoadedFont
                                                         @Nonnegative final float fFontSize,
                                                         @Nonnegative final float fMaxWidth) throws IOException
   {
+    return getFitToWidth (sText, fFontSize, fMaxWidth, null);
+  }
+
+  /**
+   * Split a text into lines that fit into the provided width.
+   *
+   * @param sText
+   *        The text. May be <code>null</code>.
+   * @param fFontSize
+   *        The font size. Must be &gt; 0.
+   * @param fMaxWidth
+   *        The maximum width of a line. Must be &gt; 0.
+   * @param aSpecialCodePoints
+   *        A function that returns a replacement text for special code points, or
+   *        <code>null</code> for normal code points. A special code point is measured with the width
+   *        of its replacement text, but stays in the lines unchanged; it is never a line break
+   *        opportunity. Used for placeholders. May be <code>null</code>.
+   * @return The lines. Never <code>null</code>.
+   * @throws IOException
+   *         On PDFBox error
+   * @since 8.5.0
+   */
+  @NonNull
+  @ReturnsMutableCopy
+  public ICommonsList <TextAndWidthSpec> getFitToWidth (@Nullable final String sText,
+                                                        @Nonnegative final float fFontSize,
+                                                        @Nonnegative final float fMaxWidth,
+                                                        @Nullable final IntFunction <String> aSpecialCodePoints) throws IOException
+  {
     ValueEnforcer.isGT0 (fFontSize, "FontSize");
     ValueEnforcer.isGT0 (fMaxWidth, "MaxWidth");
 
@@ -449,7 +484,7 @@ public class LoadedFont
 
     final ICommonsList <TextAndWidthSpec> ret = new CommonsArrayList <> ();
     for (final String sLine : aLines)
-      _getLineFitToWidthForward (sLine, fFontSize, fMaxWidth, ret);
+      _getLineFitToWidthForward (sLine, fFontSize, fMaxWidth, aSpecialCodePoints, ret);
 
     return ret;
   }

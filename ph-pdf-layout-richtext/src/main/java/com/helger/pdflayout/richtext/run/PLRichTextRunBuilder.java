@@ -98,6 +98,7 @@ public final class PLRichTextRunBuilder
 
   @NonNull
   private PLRichTextRun _makeRun (@NonNull final String sText,
+                                  @Nullable final String sPlaceholderName,
                                   final boolean bBold,
                                   final boolean bItalic,
                                   final boolean bCode,
@@ -112,6 +113,8 @@ public final class PLRichTextRunBuilder
                                        aColor);
     final ICommonsList <IPLRichTextAnnotation> aAnnotations = aActiveAnnotations.isEmpty () ? null
                                                                                             : new CommonsArrayList <> (aActiveAnnotations.values ());
+    if (sPlaceholderName != null)
+      return PLRichTextRun.createPlaceholder (sPlaceholderName, aFontSpec, aAnnotations, fBaselineOffsetScale);
     return new PLRichTextRun (sText, aFontSpec, aAnnotations, fBaselineOffsetScale);
   }
 
@@ -140,17 +143,17 @@ public final class PLRichTextRunBuilder
     {
       if (aToken instanceof final IPLMarkupToken.Text aText)
       {
-        aResult.add (_makeRun (aText.getText (), bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
+        aResult.add (_makeRun (aText.getText (), null, bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
       }
       else
         if (aToken instanceof IPLMarkupToken.NewLine)
         {
-          aResult.add (_makeRun ("\n", bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
+          aResult.add (_makeRun ("\n", null, bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
         }
         else
           if (aToken instanceof IPLMarkupToken.SoftBreak)
           {
-            aResult.add (_makeRun (" ", bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
+            aResult.add (_makeRun (" ", null, bBold, bItalic, bCode, aColor, aActiveAnnotations, aActiveMetrics));
           }
           else
             if (aToken instanceof IPLMarkupToken.BoldToggle)
@@ -191,7 +194,19 @@ public final class PLRichTextRunBuilder
                           aActiveMetrics = aMetrics;
                       }
                       else
-                        LOGGER.warn ("Unsupported token: " + aToken);
+                        if (aToken instanceof final IPLMarkupToken.Placeholder aPlaceholder)
+                        {
+                          aResult.add (_makeRun ("",
+                                                 aPlaceholder.getName (),
+                                                 bBold,
+                                                 bItalic,
+                                                 bCode,
+                                                 aColor,
+                                                 aActiveAnnotations,
+                                                 aActiveMetrics));
+                        }
+                        else
+                          LOGGER.warn ("Unsupported token: " + aToken);
     }
     return aResult;
   }

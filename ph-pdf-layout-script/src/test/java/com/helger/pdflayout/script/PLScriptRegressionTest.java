@@ -290,22 +290,6 @@ public final class PLScriptRegressionTest
   }
 
   @Test
-  public void testPlaceholderAcrossValues () throws Exception
-  {
-    final String sPlaceholder = "$" + "{total-page-count}";
-    final String sXML = _doc ("<text replace-placeholders='true'>A #{a}#{b} #{a}{total-page-count} " +
-                              sPlaceholder +
-                              "</text>" +
-                              "<richtext replace-placeholders='true'>B #{a}#{b} #{a}{total-page-count} " +
-                              sPlaceholder +
-                              "</richtext>");
-    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
-                                                                            Map.of ("a", "$", "b", "{total-page-count}")));
-    assertTrue (sText, sText.contains ("A " + sPlaceholder + " " + sPlaceholder + " 1"));
-    assertTrue (sText, sText.contains ("B " + sPlaceholder + " " + sPlaceholder + " 1"));
-  }
-
-  @Test
   public void testRichTextBlocksUseTextProperties ()
   {
     final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<richtext-blocks line-spacing='2' text-align='right'>Text\n-+item</richtext-blocks>")),

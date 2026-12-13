@@ -18,7 +18,7 @@ package com.helger.pdflayout.richtext.element;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.interactive.action.PDAction;
@@ -41,13 +41,13 @@ import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
+import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.pdflayout.base.AbstractPLInlineElement;
 import com.helger.pdflayout.base.EPLPlaceholder;
 import com.helger.pdflayout.base.IPLHasHorizontalAlignment;
 import com.helger.pdflayout.base.IPLSplittableObject;
 import com.helger.pdflayout.base.PLColor;
 import com.helger.pdflayout.base.PLElementWithSize;
-import com.helger.pdflayout.base.PLPlaceholderHelper;
 import com.helger.pdflayout.base.PLSplitResult;
 import com.helger.pdflayout.pdfbox.PDPageContentStreamWithCache;
 import com.helger.pdflayout.render.PLAnchorRegistry;
@@ -90,6 +90,11 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
                         IPLSplittableObject <PLRichText, PLRichText>
 {
   public static final float DEFAULT_LINE_SPACING = 1f;
+  /**
+   * @deprecated Placeholders are runs and are always replaced; <code>${...}</code> in the text is
+   *             plain text.
+   */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   public static final boolean DEFAULT_REPLACE_PLACEHOLDERS = false;
 
   // Call only once here - used read-only!
@@ -99,7 +104,6 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
   private float m_fLineSpacing = DEFAULT_LINE_SPACING;
   private EHorzAlignment m_eHorzAlign = DEFAULT_HORZ_ALIGNMENT;
   private boolean m_bVertSplittable = DEFAULT_VERT_SPLITTABLE;
-  private boolean m_bReplacePlaceholder = DEFAULT_REPLACE_PLACEHOLDERS;
 
   // prepare result
   private transient ICommonsMap <FontSpec, LoadedFont> m_aLoadedFonts;
@@ -147,7 +151,6 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     setLineSpacing (aSource.getLineSpacing ());
     setHorzAlign (aSource.getHorzAlign ());
     setVertSplittable (aSource.isVertSplittable ());
-    setReplacePlaceholder (aSource.isReplacePlaceholder ());
     return this;
   }
 
@@ -201,58 +204,100 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
   }
 
   /**
-   * @return <code>true</code> if the placeholders of {@link EPLPlaceholder} in the texts of the runs
-   *         are replaced, <code>false</code> otherwise. The default value is
-   *         {@link #DEFAULT_REPLACE_PLACEHOLDERS} so {@value #DEFAULT_REPLACE_PLACEHOLDERS}.
+   * @return Always <code>false</code>: <code>${...}</code> in the text is plain text.
+   * @deprecated Placeholders are runs ({@link PLRichTextRun#createPlaceholder(EPLPlaceholder, FontSpec,
+   *             ICommonsList, float)} or <code>{placeholder:name}</code> in the markup) and are always
+   *             replaced.
    */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   public boolean isReplacePlaceholder ()
   {
-    return m_bReplacePlaceholder;
+    return false;
   }
 
   /**
-   * Change whether the placeholders of {@link EPLPlaceholder} in the texts of the runs should be
-   * replaced or not, for example the page number in a page footer. A placeholder must be within one
-   * run. The preparation uses an estimated text for each placeholder, so the replaced text should
-   * not need more lines. Enabling this slows down the rendering. Enable this only if necessary.
+   * Does nothing: <code>${...}</code> in the text is plain text.
    *
    * @param bReplacePlaceholder
-   *        <code>true</code> if placeholders should be replaced, <code>false</code> otherwise.
+   *        Ignored.
    * @return this for chaining
+   * @deprecated Use placeholder runs ({@link PLRichTextRun#createPlaceholder(EPLPlaceholder, FontSpec,
+   *             ICommonsList, float)} or <code>{placeholder:name}</code> in the markup); they are always
+   *             replaced.
    */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   @NonNull
   public PLRichText setReplacePlaceholder (final boolean bReplacePlaceholder)
   {
-    m_bReplacePlaceholder = bReplacePlaceholder;
     return this;
   }
 
   /**
-   * Get a copy of the runs with all placeholders replaced.
-   *
-   * @return <code>null</code> if no run changed.
+   * @return The text that is used to measure a placeholder while preparing: the estimation of a
+   *         predefined placeholder, or the placeholder itself for a custom placeholder.
    */
-  @Nullable
-  private ICommonsList <PLRichTextRun> _getRunsWithReplacements (@NonNull final Map <String, String> aReplacements)
+  @NonNull
+  private static String _getEstimation (@NonNull final String sPlaceholder)
+  {
+    final String ret = ESTIMATION_REPLACEMENTS.get (sPlaceholder);
+    return ret != null ? ret : sPlaceholder;
+  }
+
+  private static boolean _isMergeable (@NonNull final PLRichTextRun aRun1, @NonNull final PLRichTextRun aRun2)
+  {
+    return aRun1.getFontSpec ().equals (aRun2.getFontSpec ()) &&
+           !aRun1.hasAnyAnnotation () &&
+           !aRun2.hasAnyAnnotation () &&
+           aRun1.getBaselineOffsetScale () == aRun2.getBaselineOffsetScale ();
+  }
+
+  /**
+   * Get the runs for rendering: each placeholder becomes a text run with its value. A value is
+   * merged with the text runs before and after it if they look the same, so that the text is drawn
+   * as one piece like a text without placeholder.
+   */
+  @NonNull
+  private ICommonsList <PLRichTextRun> _getRunsWithValues (@NonNull final UnaryOperator <String> aPlaceholderText)
   {
     final ICommonsList <PLRichTextRun> ret = new CommonsArrayList <> (m_aRuns.size ());
-    boolean bChanged = false;
+    // Merge only with the text around a placeholder
+    boolean bMergeNext = false;
     for (final PLRichTextRun aRun : m_aRuns)
     {
-      final String sText = aRun.getText ();
-      final String sReplaced = PLPlaceholderHelper.replace (sText, aReplacements);
-      if (sReplaced.equals (sText))
-        ret.add (aRun);
+      final PLRichTextRun aLast = ret.getLastOrNull ();
+      if (aRun.isPlaceholder ())
+      {
+        final PLRichTextRun aValue = new PLRichTextRun (aPlaceholderText.apply (aRun.getPlaceholder ()),
+                                                        aRun.getFontSpec (),
+                                                        aRun.getAllAnnotations (),
+                                                        aRun.getBaselineOffsetScale ());
+        if (aLast != null && _isMergeable (aLast, aValue))
+          ret.setLast (new PLRichTextRun (aLast.getText () + aValue.getText (),
+                                          aLast.getFontSpec (),
+                                          null,
+                                          aLast.getBaselineOffsetScale ()));
+        else
+          ret.add (aValue);
+        bMergeNext = true;
+      }
       else
       {
-        ret.add (new PLRichTextRun (sReplaced,
-                                    aRun.getFontSpec (),
-                                    aRun.getAllAnnotations (),
-                                    aRun.getBaselineOffsetScale ()));
-        bChanged = true;
+        if (bMergeNext && aLast != null && _isMergeable (aLast, aRun))
+          ret.setLast (new PLRichTextRun (aLast.getText () + aRun.getText (),
+                                          aLast.getFontSpec (),
+                                          null,
+                                          aLast.getBaselineOffsetScale ()));
+        else
+          ret.add (aRun);
+        bMergeNext = false;
       }
     }
-    return bChanged ? ret : null;
+    return ret;
+  }
+
+  private boolean _hasPlaceholders ()
+  {
+    return m_aRuns.containsAny (PLRichTextRun::isPlaceholder);
   }
 
   /**
@@ -264,7 +309,8 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
   @NonNull
   private static ICommonsList <PLRichTextLine> _layout (@NonNull final List <PLRichTextRun> aRuns,
                                                         final float fAvailableWidth,
-                                                        @NonNull final ICommonsMap <FontSpec, LoadedFont> aLoadedFonts) throws IOException
+                                                        @NonNull final ICommonsMap <FontSpec, LoadedFont> aLoadedFonts,
+                                                        @NonNull final UnaryOperator <String> aPlaceholderText) throws IOException
   {
     final ICommonsList <PLRichTextLine> aLines = new CommonsArrayList <> ();
     ICommonsList <PLRichTextSegment> aCurrent = new CommonsArrayList <> ();
@@ -276,6 +322,28 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
       final LoadedFont aLoadedFont = aLoadedFonts.get (aFontSpec);
       final float fFontSize = aFontSpec.getFontSize ();
       final ICommonsList <IPLRichTextAnnotation> aAnnotations = aRun.getAllAnnotations ();
+
+      if (aRun.isPlaceholder ())
+      {
+        // A placeholder is never wrapped; it remembers the placeholder, so that it survives a split
+        final String sText = aPlaceholderText.apply (aRun.getPlaceholder ());
+        final float fWidth = aLoadedFont.getStringWidth (sText, fFontSize);
+        if (fCurrentWidth + fWidth > fAvailableWidth && !aCurrent.isEmpty ())
+        {
+          aLines.add (new PLRichTextLine (aCurrent, fCurrentWidth, false));
+          aCurrent = new CommonsArrayList <> ();
+          fCurrentWidth = 0f;
+        }
+        aCurrent.add (new PLRichTextSegment (sText,
+                                             aFontSpec,
+                                             aLoadedFont,
+                                             fWidth,
+                                             aAnnotations,
+                                             aRun.getBaselineOffsetScale (),
+                                             aRun.getPlaceholder ()));
+        fCurrentWidth += fWidth;
+        continue;
+      }
 
       // Split run on hard newlines first.
       final String [] aHardLines = aRun.getText ().split ("\n", -1);
@@ -447,15 +515,8 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
       m_fDescent = fMaxDescent;
 
       m_aLoadedFonts = aLoadedFonts;
-      ICommonsList <PLRichTextRun> aRuns = m_aRuns;
-      if (m_bReplacePlaceholder)
-      {
-        // Use the approximations of the placeholders
-        final ICommonsList <PLRichTextRun> aEstimatedRuns = _getRunsWithReplacements (ESTIMATION_REPLACEMENTS);
-        if (aEstimatedRuns != null)
-          aRuns = aEstimatedRuns;
-      }
-      m_aPreparedLines = _layout (aRuns, fElementWidth, aLoadedFonts);
+      // Placeholders are measured with their estimation
+      m_aPreparedLines = _layout (m_aRuns, fElementWidth, aLoadedFonts, PLRichText::_getEstimation);
 
       float fMaxLineWidth = 0f;
       for (final PLRichTextLine aLine : m_aPreparedLines)
@@ -495,14 +556,15 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
   @NonNull
   public EChange beforeRender (@NonNull final PagePreRenderContext aCtx) throws IOException
   {
-    if (m_bReplacePlaceholder && m_aLoadedFonts != null)
+    if (m_aLoadedFonts != null && _hasPlaceholders ())
     {
-      final ICommonsList <PLRichTextRun> aRuns = _getRunsWithReplacements (aCtx.getAllPlaceholders ());
-      if (aRuns != null)
-      {
-        m_aPreparedLines = _layout (aRuns, getPrepareAvailableSize ().getWidth () - getOutlineXSum (), m_aLoadedFonts);
-        return EChange.CHANGED;
-      }
+      // The values of this page; a placeholder without value is shown with its name
+      final ICommonsOrderedMap <String, String> aValues = aCtx.getAllPlaceholders ();
+      m_aPreparedLines = _layout (_getRunsWithValues (x -> aValues.getOrDefault (x, x)),
+                                  getPrepareAvailableSize ().getWidth () - getOutlineXSum (),
+                                  m_aLoadedFonts,
+                                  x -> x);
+      return EChange.CHANGED;
     }
     return EChange.UNCHANGED;
   }
@@ -855,11 +917,24 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
     aNew.m_fTextHeight = m_fTextHeight;
     aNew.m_fDescent = m_fDescent;
     aNew.m_aPreparedLines = aLineCopy;
+    // Needed to lay out the placeholders with their values before rendering
+    aNew.m_aLoadedFonts = m_aLoadedFonts;
 
     final SizeSpec aSize = new SizeSpec (fMaxLineWidth, aNew._getHeightOfLines (aLineCopy.size ()));
     aNew.internalMarkAsPrepared (aSize);
 
     return new PLElementWithSize (aNew, aSize);
+  }
+
+  @NonNull
+  private static PLRichTextRun _getPlaceholderRun (@NonNull final PLRichTextSegment aSeg)
+  {
+    final String sPlaceholder = aSeg.getPlaceholder ();
+    // "${name}" -> "name"
+    return PLRichTextRun.createPlaceholder (sPlaceholder.substring (2, sPlaceholder.length () - 1),
+                                            aSeg.getFontSpec (),
+                                            aSeg.annotations (),
+                                            0f);
   }
 
   /**
@@ -876,7 +951,10 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
       final PLRichTextLine aLine = aLines.get (nL);
       for (final PLRichTextSegment aSeg : aLine.segments ())
       {
-        aRuns.add (new PLRichTextRun (aSeg.getText (), aSeg.getFontSpec (), aSeg.annotations ()));
+        if (aSeg.getPlaceholder () != null)
+          aRuns.add (_getPlaceholderRun (aSeg));
+        else
+          aRuns.add (new PLRichTextRun (aSeg.getText (), aSeg.getFontSpec (), aSeg.annotations ()));
       }
       if (nL < nLineCount - 1)
       {
@@ -900,7 +978,6 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
                             .append ("LineSpacing", m_fLineSpacing)
                             .append ("HorzAlign", m_eHorzAlign)
                             .append ("VertSplittable", m_bVertSplittable)
-                            .append ("ReplacePlaceholder", m_bReplacePlaceholder)
                             .getToString ();
   }
 }

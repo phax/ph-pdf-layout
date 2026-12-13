@@ -41,9 +41,7 @@ public class MainIssue33
     pageSet.setMargin (75, 75, 75, 75);
 
     final FontSpec footerFont = new FontSpec (PreloadFont.REGULAR, 10);
-    final PLText footer = new PLText ("This is the footer for page " + EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable (),
-                                      footerFont);
-    footer.setReplacePlaceholder (true);
+    final PLText footer = new PLText ("This is the footer for page ", footerFont).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER);
     pageSet.setPageFooter (footer);
 
     final FontSpec clueFont = new FontSpec (PreloadFont.REGULAR, 10);

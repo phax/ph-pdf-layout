@@ -107,10 +107,10 @@
 
     <when test="test eq 'placeholder' or test eq 'placeholder-custom-leading-trailing' or test eq 'placeholder-custom-total'">
       <pageset margin="0">
-        <placeholder name="custom-var" value="ph-pdf-layout is cool :)" />
+        <placeholder-value name="custom-var" value="ph-pdf-layout is cool :)" />
         <header>
           <box h-align="center" border="1 green">
-            <text replace-placeholders="true" fill-color="pink">${pageset-index} / ${pageset-number} / ${pageset-count} / ${pageset-page-index} / ${pageset-page-number} / ${pageset-page-count} / ${total-page-index} / ${total-page-number} / ${total-page-count} / ${custom-var}</text>
+            <text fill-color="pink"><placeholder id="pageset-index"/> / <placeholder id="pageset-number"/> / <placeholder id="pageset-count"/> / <placeholder id="pageset-page-index"/> / <placeholder id="pageset-page-number"/> / <placeholder id="pageset-page-count"/> / <placeholder id="total-page-index"/> / <placeholder id="total-page-number"/> / <placeholder id="total-page-count"/> / <placeholder id="custom-var"/></text>
           </box>
         </header>
         <text splittable="true">#{lines}</text>

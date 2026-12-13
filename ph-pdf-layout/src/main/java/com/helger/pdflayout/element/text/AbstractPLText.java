@@ -20,6 +20,7 @@ import static com.helger.pdflayout.render.PLRenderHelper.fillAndRenderBorderRoun
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -40,12 +41,12 @@ import com.helger.base.tostring.ToStringGenerator;
 import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
+import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.pdflayout.base.AbstractPLInlineElement;
 import com.helger.pdflayout.base.EPLPlaceholder;
 import com.helger.pdflayout.base.IPLHasHorizontalAlignment;
 import com.helger.pdflayout.base.IPLSplittableObject;
 import com.helger.pdflayout.base.PLElementWithSize;
-import com.helger.pdflayout.base.PLPlaceholderHelper;
 import com.helger.pdflayout.base.PLSplitResult;
 import com.helger.pdflayout.debug.PLDebugLog;
 import com.helger.pdflayout.pdfbox.PDPageContentStreamWithCache;
@@ -74,7 +75,19 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
 {
   public static final float DEFAULT_LINE_SPACING = 1f;
   public static final int DEFAULT_MAX_ROWS = CGlobal.ILLEGAL_UINT;
+  /**
+   * @deprecated Placeholders are added with {@link #addPlaceholder(EPLPlaceholder)} and are always
+   *             replaced; <code>${...}</code> in the text is plain text.
+   */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   public static final boolean DEFAULT_REPLACE_PLACEHOLDERS = false;
+  /** The maximum number of different placeholders in one text */
+  public static final int MAX_PLACEHOLDERS = 32;
+  /**
+   * The first code point that marks a placeholder in the internal text. The markers are Unicode
+   * noncharacters (U+FDD0 to U+FDEF), which never occur in real text.
+   */
+  private static final int PLACEHOLDER_MARKER_FIRST = 0xFDD0;
   public static final float DEFAULT_BORDER_RADIUS = 0f;
 
   private String m_sOriginalText;
@@ -85,7 +98,8 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
   private EHorzAlignment m_eHorzAlign = DEFAULT_HORZ_ALIGNMENT;
   private int m_nMaxRows = DEFAULT_MAX_ROWS;
   private boolean m_bVertSplittable = DEFAULT_VERT_SPLITTABLE;
-  private boolean m_bReplacePlaceholder = DEFAULT_REPLACE_PLACEHOLDERS;
+  /** The placeholders of the text, e.g. "${total-page-count}"; the index is the marker */
+  private ICommonsList <String> m_aPlaceholders = new CommonsArrayList <> ();
   private float m_fBorderRadius = DEFAULT_BORDER_RADIUS;
 
   // prepare result
@@ -110,7 +124,15 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     String sCleaned = sText;
     sCleaned = StringReplace.replaceAll (sCleaned, "\r\n", "\n");
     sCleaned = StringReplace.replaceAll (sCleaned, '\r', '\n');
+    // The noncharacters that mark placeholders internally are replaced
+    for (int i = 0; i < MAX_PLACEHOLDERS; ++i)
+      sCleaned = StringReplace.replaceAll (sCleaned, (char) (PLACEHOLDER_MARKER_FIRST + i), '\uFFFD');
     return sCleaned;
+  }
+
+  private static boolean _isPlaceholderMarker (final int nCodePoint)
+  {
+    return nCodePoint >= PLACEHOLDER_MARKER_FIRST && nCodePoint < PLACEHOLDER_MARKER_FIRST + MAX_PLACEHOLDERS;
   }
 
   public AbstractPLText (@Nullable final String sText, @NonNull final FontSpec aFontSpec)
@@ -153,20 +175,121 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     setHorzAlign (aSource.getHorzAlign ());
     setMaxRows (aSource.getMaxRows ());
     setVertSplittable (aSource.isVertSplittable ());
-    setReplacePlaceholder (aSource.isReplacePlaceholder ());
     setBorderRadius (aSource.getBorderRadius ());
     setCustomAscentFirstLine (aSource.getCustomAscentFirstLine ());
     return thisAsT ();
   }
 
   /**
-   * @return The original text provided in the constructor, with newlines unified. Never
-   *         <code>null</code>.
+   * Get the text with the placeholders created by a function.
+   *
+   * @param aPlaceholderText
+   *        Gets a placeholder like <code>${total-page-count}</code> and returns its text. May not be
+   *        <code>null</code>.
+   * @return The text. Never <code>null</code>.
+   */
+  @NonNull
+  private String _getTextWithPlaceholders (@NonNull final UnaryOperator <String> aPlaceholderText)
+  {
+    if (m_aPlaceholders.isEmpty ())
+      return m_sOriginalText;
+    final StringBuilder aSB = new StringBuilder (m_sOriginalText.length () + 16);
+    final int nLen = m_sOriginalText.length ();
+    for (int i = 0; i < nLen; ++i)
+    {
+      final char c = m_sOriginalText.charAt (i);
+      if (_isPlaceholderMarker (c))
+        aSB.append (aPlaceholderText.apply (m_aPlaceholders.get (c - PLACEHOLDER_MARKER_FIRST)));
+      else
+        aSB.append (c);
+    }
+    return aSB.toString ();
+  }
+
+  /**
+   * @return The text, with newlines unified. Placeholders added with
+   *         {@link #addPlaceholder(EPLPlaceholder)} are shown with their name, e.g.
+   *         <code>${total-page-count}</code>. Never <code>null</code>.
    */
   @NonNull
   public final String getText ()
   {
-    return m_sOriginalText;
+    return _getTextWithPlaceholders (x -> x);
+  }
+
+  /**
+   * Add text at the end. <code>${...}</code> in the text is plain text.
+   *
+   * @param sText
+   *        The text to add. May be <code>null</code>.
+   * @return this for chaining
+   * @since 8.5.0
+   */
+  @NonNull
+  public final IMPLTYPE addText (@Nullable final String sText)
+  {
+    internalCheckNotPrepared ();
+    _setCleanedText (m_sOriginalText + getCleanedPLText (sText));
+    return thisAsT ();
+  }
+
+  /**
+   * Add a placeholder at the end, e.g. the page number. It is replaced with its value when the page
+   * is rendered.
+   *
+   * @param ePlaceholder
+   *        The placeholder. May not be <code>null</code>.
+   * @return this for chaining
+   * @since 8.5.0
+   */
+  @NonNull
+  public final IMPLTYPE addPlaceholder (@NonNull final EPLPlaceholder ePlaceholder)
+  {
+    ValueEnforcer.notNull (ePlaceholder, "Placeholder");
+    return _addPlaceholder (ePlaceholder.getVariable ());
+  }
+
+  /**
+   * Add a custom placeholder at the end. Its value is defined for the page set with
+   * {@link com.helger.pdflayout.render.PagePreRenderContext#addPlaceholder(String, String)} under
+   * the name <code>${name}</code>. If there is no value, the placeholder is shown with its name.
+   *
+   * @param sName
+   *        The name of the placeholder without <code>${</code> and <code>}</code>, e.g.
+   *        <code>customer</code>. May neither be <code>null</code> nor empty.
+   * @return this for chaining
+   * @since 8.5.0
+   */
+  @NonNull
+  public final IMPLTYPE addPlaceholder (@NonNull @Nonempty final String sName)
+  {
+    ValueEnforcer.notEmpty (sName, "Name");
+    return _addPlaceholder ("${" + sName + "}");
+  }
+
+  @NonNull
+  private IMPLTYPE _addPlaceholder (@NonNull final String sPlaceholder)
+  {
+    internalCheckNotPrepared ();
+    int nIndex = m_aPlaceholders.indexOf (sPlaceholder);
+    if (nIndex < 0)
+    {
+      if (m_aPlaceholders.size () >= MAX_PLACEHOLDERS)
+        throw new IllegalStateException ("A text can contain at most " + MAX_PLACEHOLDERS + " different placeholders");
+      m_aPlaceholders.add (sPlaceholder);
+      nIndex = m_aPlaceholders.size () - 1;
+    }
+    _setCleanedText (m_sOriginalText + (char) (PLACEHOLDER_MARKER_FIRST + nIndex));
+    return thisAsT ();
+  }
+
+  /**
+   * @return <code>true</code> if the text contains at least one placeholder.
+   * @since 8.5.0
+   */
+  public final boolean hasPlaceholders ()
+  {
+    return m_aPlaceholders.isNotEmpty ();
   }
 
   /**
@@ -292,27 +415,29 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
   }
 
   /**
-   * @return <code>true</code> if placeholders should be replaced, <code>false</code> otherwise. The
-   *         default value is {@link #DEFAULT_REPLACE_PLACEHOLDERS} so
-   *         {@value #DEFAULT_REPLACE_PLACEHOLDERS}.
+   * @return Always <code>false</code>: <code>${...}</code> in the text is plain text.
+   * @deprecated Placeholders are added with {@link #addPlaceholder(EPLPlaceholder)} and are always
+   *             replaced.
    */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   public final boolean isReplacePlaceholder ()
   {
-    return m_bReplacePlaceholder;
+    return false;
   }
 
   /**
-   * Change whether placeholders should be replaced or not. Enabling this slows down the execution
-   * of rendering. Enable this only if absolutely necessary.
+   * Does nothing: <code>${...}</code> in the text is plain text.
    *
    * @param bReplacePlaceholder
-   *        <code>true</code> if placeholders should be replaced, <code>false</code> otherwise.
+   *        Ignored.
    * @return this for chaining
+   * @deprecated Add placeholders with {@link #addPlaceholder(EPLPlaceholder)} or
+   *             {@link #addPlaceholder(String)}; they are always replaced.
    */
+  @Deprecated (forRemoval = true, since = "8.5.0")
   @NonNull
   public final IMPLTYPE setReplacePlaceholder (final boolean bReplacePlaceholder)
   {
-    m_bReplacePlaceholder = bReplacePlaceholder;
     return thisAsT ();
   }
 
@@ -415,6 +540,17 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
   private static final ICommonsMap <String, String> ESTIMATION_REPLACEMENTS = EPLPlaceholder.getEstimationReplacements ();
 
   /**
+   * @return The text that is used to measure a placeholder while preparing: the estimation of a
+   *         predefined placeholder, or the placeholder itself for a custom placeholder.
+   */
+  @NonNull
+  private static String _getEstimation (@NonNull final String sPlaceholder)
+  {
+    final String ret = ESTIMATION_REPLACEMENTS.get (sPlaceholder);
+    return ret != null ? ret : sPlaceholder;
+  }
+
+  /**
    * This method can only be called after loadedFont member was set!
    *
    * @param fAvailableWidth
@@ -440,25 +576,27 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     }
 
     // Split text into rows
-    final String sTextToFit;
     if (bAlreadyReplaced)
     {
-      sTextToFit = m_sTextWithPlaceholdersReplaced;
+      // The placeholders were replaced with their values
+      internalSetPreparedLines (m_aLoadedFont.getFitToWidth (m_sTextWithPlaceholdersReplaced,
+                                                             fFontSize,
+                                                             fAvailableWidth));
     }
     else
-    {
-      // Use the approximations from the placeholders. All placeholders start with "${", so a text
-      // without it does not need to be searched for each placeholder.
-      // Without replacement the placeholders are shown as they are
-      if (!m_bReplacePlaceholder || m_sOriginalText.indexOf ("${") < 0)
-        sTextToFit = m_sOriginalText;
+      if (m_aPlaceholders.isEmpty ())
+        internalSetPreparedLines (m_aLoadedFont.getFitToWidth (m_sOriginalText, fFontSize, fAvailableWidth));
       else
       {
-        // Like when rendering: escaped placeholders are shown as they are
-        sTextToFit = PLPlaceholderHelper.replace (m_sOriginalText, ESTIMATION_REPLACEMENTS);
+        // The placeholders stay in the lines (so that they survive a split) and are measured with
+        // the width of their estimation
+        internalSetPreparedLines (m_aLoadedFont.getFitToWidth (m_sOriginalText,
+                                                               fFontSize,
+                                                               fAvailableWidth,
+                                                               cp -> _isPlaceholderMarker (cp) ? _getEstimation (m_aPlaceholders.get (cp -
+                                                                                                                                       PLACEHOLDER_MARKER_FIRST))
+                                                                                               : null));
       }
-    }
-    internalSetPreparedLines (m_aLoadedFont.getFitToWidth (sTextToFit, fFontSize, fAvailableWidth));
 
     // Determine max width of all prepared lines
     float fMaxWidth = Float.MIN_VALUE;
@@ -590,11 +728,10 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     // The prepared lines were created from cleaned text, so cleaning again is not needed. This
     // matters for long texts, that are split once per page.
     aNewText._setCleanedText (sTextContent);
+    // The prepared lines still contain the placeholders
+    aNewText.m_aPlaceholders = m_aPlaceholders.getClone ();
     // Set this explicitly after setBasicDataFrom!
     aNewText.setVertSplittable (bSplittableCopy);
-    // The prepared lines contain the text as it is shown, with the placeholders already resolved
-    // (escapes removed), so replacing again could turn an escaped placeholder into a real one
-    aNewText.setReplacePlaceholder (false);
 
     // Set min width/max width from source
     // Don't use the height, because on vertically split elements, the height is
@@ -695,16 +832,14 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
   @NonNull
   public EChange beforeRender (@NonNull final PagePreRenderContext aCtx) throws IOException
   {
-    if (m_bReplacePlaceholder)
+    if (m_aPlaceholders.isNotEmpty () && m_sOriginalText.chars ().anyMatch (AbstractPLText::_isPlaceholderMarker))
     {
-      final String sOrigText = m_sOriginalText;
-      final String sDisplayText = PLPlaceholderHelper.replace (sOrigText, aCtx.getAllPlaceholders ());
-      if (!sOrigText.equals (sDisplayText))
-      {
-        // Something changed
-        _setDisplayTextAfterPrepare (sDisplayText, getPrepareAvailableSize ().getWidth ());
-        return EChange.CHANGED;
-      }
+      // Replace the placeholders with their values of this page; a placeholder without value is
+      // shown with its name
+      final ICommonsOrderedMap <String, String> aValues = aCtx.getAllPlaceholders ();
+      final String sDisplayText = _getTextWithPlaceholders (x -> aValues.getOrDefault (x, x));
+      _setDisplayTextAfterPrepare (sDisplayText, getPrepareAvailableSize ().getWidth ());
+      return EChange.CHANGED;
     }
     return EChange.UNCHANGED;
   }
@@ -851,7 +986,7 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
                             .append ("HorzAlign", m_eHorzAlign)
                             .append ("MaxRows", m_nMaxRows)
                             .append ("VertSplittable", m_bVertSplittable)
-                            .append ("ReplacePlaceholder", m_bReplacePlaceholder)
+                            .append ("Placeholders", m_aPlaceholders)
                             .append ("BorderRadius", m_fBorderRadius)
                             .append ("CustomAscentFirstLine", m_fCustomAscentFirstLine)
                             .getToString ();

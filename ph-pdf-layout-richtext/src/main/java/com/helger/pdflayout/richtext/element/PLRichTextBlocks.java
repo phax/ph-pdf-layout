@@ -164,7 +164,7 @@ public final class PLRichTextBlocks
    * @param sText
    *        The text to escape. May not be <code>null</code>.
    * @return The escaped text. Never <code>null</code>.
-   * @since 8.4.6
+   * @since 8.5.0
    */
   @NonNull
   public static String escapeLineMarkers (@NonNull final String sText)

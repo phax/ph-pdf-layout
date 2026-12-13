@@ -62,6 +62,7 @@ public final class PLMarkupParser
    * <li>COLOR (<code>{color:#xxxxxx}</code>)</li>
    * <li>HYPERLINK (<code>{link...}</code>)</li>
    * <li>ANCHOR (<code>{anchor:...}</code>)</li>
+   * <li>PLACEHOLDER (<code>{placeholder:...}</code>)</li>
    * <li>BACKGROUND (<code>{bg:#xxxxxx}...{bg}</code>)</li>
    * </ol>
    */
@@ -78,6 +79,7 @@ public final class PLMarkupParser
                                                                                                             PLMarkupCharacters.COLOR,
                                                                                                             PLMarkupCharacters.HYPERLINK,
                                                                                                             PLMarkupCharacters.ANCHOR,
+                                                                                                            PLMarkupCharacters.PLACEHOLDER,
                                                                                                             PLMarkupCharacters.BACKGROUND);
 
   private final ICommonsList <IPLMarkupCharacterFactory> m_aFactories;

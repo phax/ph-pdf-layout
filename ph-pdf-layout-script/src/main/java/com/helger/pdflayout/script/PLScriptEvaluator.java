@@ -64,7 +64,6 @@ import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.base.IPLRenderableObject;
 import com.helger.pdflayout.base.PLColor;
 import com.helger.pdflayout.base.PLPageSet;
-import com.helger.pdflayout.base.PLPlaceholderHelper;
 import com.helger.pdflayout.element.box.PLBox;
 import com.helger.pdflayout.element.hbox.PLHBox;
 import com.helger.pdflayout.element.image.AbstractPLImage;
@@ -97,7 +96,6 @@ import com.helger.pdflayout.richtext.run.PLFontFamily;
 import com.helger.pdflayout.richtext.run.PLRichTextRun;
 import com.helger.pdflayout.richtext.run.PLRichTextRunBuilder;
 import com.helger.pdflayout.script.expr.PLRawMarkup;
-import com.helger.pdflayout.script.expr.PLRawPlaceholder;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.script.expr.PLScriptValues;
 import com.helger.pdflayout.script.expr.PLTemplate;
@@ -138,6 +136,12 @@ final class PLScriptEvaluator
   static final String FALLBACK_FONT_FAMILY = PLScriptTextProps.DEFAULT_FONT_FAMILY;
   private static final Logger LOGGER = LoggerFactory.getLogger (PLScriptEvaluator.class);
   private static final Pattern WHITESPACE = Pattern.compile ("\\s+");
+  /** The allowed characters of a placeholder name */
+  private static final Pattern PLACEHOLDER_NAME = Pattern.compile ("[A-Za-z0-9_.-]+");
+  /** Marks the start of a placeholder in plain text: a Unicode noncharacter */
+  private static final char PLACEHOLDER_START = '\uFDD0';
+  /** Marks the end of a placeholder in plain text: a Unicode noncharacter */
+  private static final char PLACEHOLDER_END = '\uFDD1';
   /** A line marker of PLRichTextBlocks (an escaped marker is plain text) */
   private static final Pattern BLOCK_MARKER = Pattern.compile ("^ *(--|-\\+|-#|-!)");
   private static final Pattern HORZ_WHITESPACE = Pattern.compile ("[ \\t\\x0B\\f]+");
@@ -470,10 +474,10 @@ final class PLScriptEvaluator
   }
 
   /**
-   * Append a part of a text. If the part and the text before it form a placeholder start
-   * (<code>$</code> + <code>{</code>) or a strike through marker (<code>~</code> + <code>~</code>)
-   * across the boundary, and at least one side comes from a value of an expression, the boundary is
-   * escaped, so that values never create a placeholder or markup together with their neighbours.
+   * Append a part of a text. If the part and the text before it form a strike through marker
+   * (<code>~</code> + <code>~</code>) across the boundary, and at least one side comes from a value
+   * of an expression, the boundary is escaped, so that values never create markup together with
+   * their neighbours.
    *
    * @param aSB
    *        The text so far.
@@ -483,8 +487,6 @@ final class PLScriptEvaluator
    *        The part to append.
    * @param bPartEscapable
    *        <code>true</code> if the part is a value that is escaped.
-   * @param bPlaceholders
-   *        <code>true</code> to protect placeholder starts.
    * @param bStrikeThrough
    *        <code>true</code> to protect strike through markers (rich text markup).
    * @param aOtherBits
@@ -494,7 +496,6 @@ final class PLScriptEvaluator
                                    @NonNull final BitSet aEscapable,
                                    @NonNull final String sPart,
                                    final boolean bPartEscapable,
-                                   final boolean bPlaceholders,
                                    final boolean bStrikeThrough,
                                    @NonNull final BitSet aOtherBits)
   {
@@ -505,24 +506,13 @@ final class PLScriptEvaluator
       {
         final char cLast = aSB.charAt (nLast);
         final char cFirst = sPart.charAt (0);
-        char cInsert = 0;
-        if (bPlaceholders && cLast == '$' && cFirst == '{')
+        if (bStrikeThrough &&
+            cLast == '~' &&
+            cFirst == '~' &&
+            !(nLast >= 2 && aSB.charAt (nLast - 2) == '\\' && aSB.charAt (nLast - 1) == '~'))
         {
-          // "$${" is shown as "${" and never replaced
-          cInsert = '$';
-        }
-        else
-          if (bStrikeThrough &&
-              cLast == '~' &&
-              cFirst == '~' &&
-              !(nLast >= 2 && aSB.charAt (nLast - 2) == '\\' && aSB.charAt (nLast - 1) == '~'))
-          {
-            // "\~~" is shown as "~~"
-            cInsert = '\\';
-          }
-        if (cInsert != 0)
-        {
-          aSB.insert (nLast, cInsert);
+          // "\~~" is shown as "~~"
+          aSB.insert (nLast, '\\');
           aEscapable.set (nLast + 1, aEscapable.get (nLast));
           aOtherBits.set (nLast + 1, aOtherBits.get (nLast));
         }
@@ -535,63 +525,22 @@ final class PLScriptEvaluator
   }
 
   /**
-   * Protect placeholders in rich text markup: a <code>{</code> that is escaped in the markup never
-   * starts a placeholder. Values of expressions are always escaped, so
-   * <code>${total-page-count}</code> from the data arrives as <code>$\{total-page-count\}</code>
-   * and becomes the escaped placeholder <code>$$\{total-page-count\}</code>, which is shown as
-   * <code>${total-page-count}</code>.
-   */
-  @NonNull
-  private static String _protectEscapedPlaceholders (@NonNull final String sMarkup)
-  {
-    if (sMarkup.indexOf ("\\{") < 0)
-      return sMarkup;
-    final int nLen = sMarkup.length ();
-    final StringBuilder aSB = new StringBuilder (nLen + 8);
-    // Is the last literal character a '$'?
-    boolean bAfterDollar = false;
-    for (int i = 0; i < nLen; ++i)
-    {
-      final char c = sMarkup.charAt (i);
-      if (c == '\\' && i + 1 < nLen)
-      {
-        // An escaped character
-        final char cNext = sMarkup.charAt (i + 1);
-        if (cNext == '{' && bAfterDollar)
-          aSB.append ('$');
-        aSB.append (c).append (cNext);
-        bAfterDollar = false;
-        i++;
-      }
-      else
-      {
-        aSB.append (c);
-        bAfterDollar = c == '$';
-      }
-    }
-    return aSB.toString ();
-  }
-
-  /**
    * Get the normalised text content of a <code>&lt;text&gt;</code> or
    * <code>&lt;richtext&gt;</code> element (or the text shortcut of an item element). Only the
-   * literal parts are normalised: whitespace in values of expressions is kept.
-   *
-   * @param bEscapePlaceholders
-   *        <code>true</code> if the text replaces placeholders: then placeholders in values of
-   *        expressions are escaped, so that only the placeholders of the script and of
-   *        <code>placeholder()</code> are replaced.
+   * literal parts are normalised: whitespace in values of expressions is kept. A
+   * <code>&lt;placeholder id&gt;</code> becomes the markup token <code>{placeholder:id}</code> in
+   * rich text, and is marked with {@link #PLACEHOLDER_START} and {@link #PLACEHOLDER_END} in plain
+   * text (see {@link #_createPlainText(String, PLScriptTextProps, Float)}).
    */
   @NonNull
   private String _getTextContent (@NonNull final IMicroElement aElement,
                                   @NonNull final PLScriptScope aScope,
-                                  final boolean bRichText,
-                                  final boolean bEscapePlaceholders)
+                                  final boolean bRichText)
   {
     final StringBuilder aSB = new StringBuilder ();
     // The characters that come from values of expressions
     final BitSet aFromValue = new BitSet ();
-    // The characters that come from escaped values (not raw() and not placeholder())
+    // The characters that come from escaped values (not raw())
     final BitSet aEscapable = new BitSet ();
     for (final IMicroNode aNode : PLScriptXML.getAllChildren (aElement))
     {
@@ -604,11 +553,12 @@ final class PLScriptEvaluator
           {
             final String sLiteral;
             if (bRichText)
-              sLiteral = HORZ_WHITESPACE.matcher (LINE_BREAK.matcher (aPart.getLiteral ()).replaceAll ("\n"))
+              sLiteral = HORZ_WHITESPACE.matcher (LINE_BREAK.matcher (_getWithoutPlaceholderMarks (aPart.getLiteral ()))
+                                                             .replaceAll ("\n"))
                                         .replaceAll (" ");
             else
-              sLiteral = WHITESPACE.matcher (aPart.getLiteral ()).replaceAll (" ");
-            _appendPart (aSB, aEscapable, sLiteral, false, bEscapePlaceholders, bRichText, aFromValue);
+              sLiteral = WHITESPACE.matcher (_getWithoutPlaceholderMarks (aPart.getLiteral ())).replaceAll (" ");
+            _appendPart (aSB, aEscapable, sLiteral, false, bRichText, aFromValue);
           }
           else
           {
@@ -623,30 +573,18 @@ final class PLScriptEvaluator
             }
             final String sPart;
             final boolean bEscapable;
-            if (aValue instanceof final PLRawPlaceholder aPlaceholder)
+            if (aValue instanceof final PLRawMarkup aRaw)
             {
-              // Never escaped, so that it is replaced
-              sPart = aPlaceholder.getPlaceholder ();
+              sPart = _getWithoutPlaceholderMarks (aRaw.getMarkup ());
               bEscapable = false;
             }
             else
-              if (aValue instanceof final PLRawMarkup aRaw)
-              {
-                // Escaped braces of the markup are protected below
-                sPart = bRichText || !bEscapePlaceholders ? aRaw.getMarkup ()
-                                                          : PLPlaceholderHelper.escape (aRaw.getMarkup ());
-                bEscapable = false;
-              }
-              else
-              {
-                final String sValue = PLScriptValues.getAsString (aValue);
-                if (bRichText)
-                  sPart = escapeMarkup (sValue);
-                else
-                  sPart = bEscapePlaceholders ? PLPlaceholderHelper.escape (sValue) : sValue;
-                bEscapable = true;
-              }
-            _appendPart (aSB, aEscapable, sPart, bEscapable, bEscapePlaceholders, bRichText, aFromValue);
+            {
+              final String sValue = _getWithoutPlaceholderMarks (PLScriptValues.getAsString (aValue));
+              sPart = bRichText ? escapeMarkup (sValue) : sValue;
+              bEscapable = true;
+            }
+            _appendPart (aSB, aEscapable, sPart, bEscapable, bRichText, aFromValue);
             // The value is the end of the text; an inserted escape character is before it
             aFromValue.set (aSB.length () - sPart.length (), aSB.length ());
           }
@@ -655,14 +593,30 @@ final class PLScriptEvaluator
         if (aNode instanceof final IMicroElement aChild)
         {
           PLScriptXML.checkNamespace (aChild);
-          if (!"br".equals (PLScriptXML.getLocalName (aChild)))
-            throw new PLScriptException ("Only text and <br/> are allowed in <" +
-                                         PLScriptXML.getLocalName (aElement) +
-                                         ">, but found <" +
-                                         PLScriptXML.getLocalName (aChild) +
-                                         ">");
-          _checkControlAttrs (aChild);
-          aSB.append (bRichText ? "\\\n" : "\n");
+          final String sChildName = PLScriptXML.getLocalName (aChild);
+          if ("br".equals (sChildName))
+          {
+            _checkControlAttrs (aChild);
+            aSB.append (bRichText ? "\\\n" : "\n");
+          }
+          else
+            if (PLScript.ELEMENT_PLACEHOLDER.equals (sChildName))
+            {
+              _checkControlAttrs (aChild, "id");
+              final String sID = _getRequiredAttr (aChild, "id");
+              if (!PLACEHOLDER_NAME.matcher (sID).matches ())
+                throw new PLScriptException ("Invalid placeholder id '" + sID + "'");
+              final int nStart = aSB.length ();
+              aSB.append (bRichText ? "{placeholder:" + sID + "}" : PLACEHOLDER_START + sID + PLACEHOLDER_END);
+              // Never trimmed
+              aFromValue.set (nStart, aSB.length ());
+            }
+            else
+              throw new PLScriptException ("Only text, <br/> and <placeholder/> are allowed in <" +
+                                           PLScriptXML.getLocalName (aElement) +
+                                           ">, but found <" +
+                                           sChildName +
+                                           ">");
         }
     }
 
@@ -690,8 +644,6 @@ final class PLScriptEvaluator
           ret.append ('\n');
         nLineStart = i + 1;
       }
-    if (bRichText && bEscapePlaceholders)
-      return _protectEscapedPlaceholders (ret.toString ());
     return ret.toString ();
   }
 
@@ -710,15 +662,40 @@ final class PLScriptEvaluator
     return aText;
   }
 
+  /**
+   * Remove the characters that mark placeholders internally from a text that does not come from a
+   * <code>&lt;placeholder&gt;</code> element.
+   */
+  @NonNull
+  private static String _getWithoutPlaceholderMarks (@NonNull final String sText)
+  {
+    if (sText.indexOf (PLACEHOLDER_START) < 0 && sText.indexOf (PLACEHOLDER_END) < 0)
+      return sText;
+    return sText.replace (PLACEHOLDER_START, '\uFFFD').replace (PLACEHOLDER_END, '\uFFFD');
+  }
+
+  /**
+   * Create a text. The placeholders in it are marked with {@link #PLACEHOLDER_START} and
+   * {@link #PLACEHOLDER_END}, see {@link #_getTextContent(IMicroElement, PLScriptScope, boolean)}.
+   */
   @NonNull
   private static PLText _createPlainText (@NonNull final String sText,
                                           @NonNull final PLScriptTextProps aProps,
                                           @Nullable final Float aKeepTogether)
   {
-    final PLText ret = aKeepTogether != null ? new PLScriptKeepTogether.Text (sText,
+    int nStart = sText.indexOf (PLACEHOLDER_START);
+    final String sFirst = nStart < 0 ? sText : sText.substring (0, nStart);
+    final PLText ret = aKeepTogether != null ? new PLScriptKeepTogether.Text (sFirst,
                                                                                aProps.getFontSpec (),
                                                                                aKeepTogether.floatValue ())
-                                             : new PLText (sText, aProps.getFontSpec ());
+                                             : new PLText (sFirst, aProps.getFontSpec ());
+    while (nStart >= 0)
+    {
+      final int nEnd = sText.indexOf (PLACEHOLDER_END, nStart);
+      ret.addPlaceholder (sText.substring (nStart + 1, nEnd));
+      nStart = sText.indexOf (PLACEHOLDER_START, nEnd);
+      ret.addText (nStart < 0 ? sText.substring (nEnd + 1) : sText.substring (nEnd + 1, nStart));
+    }
     return ret.setLineSpacing (aProps.getLineSpacing ()).setHorzAlign (aProps.getTextAlign ());
   }
 
@@ -1065,14 +1042,16 @@ final class PLScriptEvaluator
                                              @NonNull final PLScriptScope aScope,
                                              @NonNull final PLScriptTextProps aProps)
   {
-    final boolean bHasText = PLScriptXML.hasNonWhitespaceText (aElement);
-    final boolean bHasElements = aElement.getAllChildElements ().isNotEmpty ();
+    // A <placeholder> is part of the text
+    final boolean bHasPlaceholder = aElement.containsAnyChildElement (x -> PLScript.ELEMENT_PLACEHOLDER.equals (PLScriptXML.getLocalName (x)));
+    final boolean bHasText = bHasPlaceholder || PLScriptXML.hasNonWhitespaceText (aElement);
+    final boolean bHasElements = aElement.containsAnyChildElement (x -> !PLScript.ELEMENT_PLACEHOLDER.equals (PLScriptXML.getLocalName (x)));
     if (bHasText && bHasElements)
       throw new PLScriptException ("Text and elements cannot be mixed in <" +
                                    PLScriptXML.getLocalName (aElement) +
                                    "> - wrap the text in <text>");
     if (bHasText)
-      return _createSimpleText (_getTextContent (aElement, aScope, false, false), aProps);
+      return _createSimpleText (_getTextContent (aElement, aScope, false), aProps);
 
     final ICommonsList <IPLRenderableObject <?>> aItems = _evalRenderables (aElement, aScope, aProps);
     if (aItems.isEmpty ())
@@ -1099,9 +1078,7 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final Boolean aReplacePlaceholder = aAttrs.getBoolean ("replace-placeholders");
-    final boolean bReplacePlaceholder = aReplacePlaceholder != null && aReplacePlaceholder.booleanValue ();
-    final PLText ret = _createPlainText (_getTextContent (aElement, aScope, false, bReplacePlaceholder),
+    final PLText ret = _createPlainText (_getTextContent (aElement, aScope, false),
                                          aProps,
                                          _getKeepTogether (aAttrs));
     final Integer aMaxRows = aAttrs.getInt ("max-rows");
@@ -1110,8 +1087,6 @@ final class PLScriptEvaluator
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
-    if (aReplacePlaceholder != null)
-      ret.setReplacePlaceholder (bReplacePlaceholder);
     final Float aBorderRadius = aAttrs.getLength ("border-radius");
     if (aBorderRadius != null)
       ret.setBorderRadius (aBorderRadius.floatValue ());
@@ -1127,14 +1102,11 @@ final class PLScriptEvaluator
   {
     final PLScriptAttributes aAttrs = _attrs (aElement, aScope, null);
     final PLScriptTextProps aProps = _derive (aParentProps, aAttrs);
-    final Boolean aReplacePlaceholder = aAttrs.getBoolean ("replace-placeholders");
-    final boolean bReplacePlaceholder = aReplacePlaceholder != null && aReplacePlaceholder.booleanValue ();
     final ICommonsList <PLRichTextRun> aRuns = new PLRichTextRunBuilder (aProps.getRichTextFontFamily (),
                                                                          aProps.getFontSize (),
                                                                          aProps.getColor ()).buildFromMarkup (_getTextContent (aElement,
                                                                                                                               aScope,
-                                                                                                                              true,
-                                                                                                                              bReplacePlaceholder));
+                                                                                                                              true));
     final Float aKeepTogether = _getKeepTogether (aAttrs);
     final PLRichText ret = (aKeepTogether != null ? new PLScriptKeepTogether.RichText (aRuns, aKeepTogether.floatValue ())
                                                   : new PLRichText (aRuns)).setLineSpacing (aProps.getLineSpacing ())
@@ -1142,8 +1114,6 @@ final class PLScriptEvaluator
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
-    if (aReplacePlaceholder != null)
-      ret.setReplacePlaceholder (bReplacePlaceholder);
     _applyElementAttrs (ret, aAttrs);
     aAttrs.checkAllOwnAttributesUsed ();
     return _alignInline (ret, aProps);
@@ -1234,13 +1204,7 @@ final class PLScriptEvaluator
       {
         for (final PLTemplate.Part aPart : m_aScript.getTemplate (sText).getAllParts ())
           if (aPart.isLiteral ())
-            _appendPart (aSB,
-                         aEscapable,
-                         LINE_BREAK.matcher (aPart.getLiteral ()).replaceAll ("\n"),
-                         false,
-                         false,
-                         true,
-                         aFromValue);
+            _appendPart (aSB, aEscapable, LINE_BREAK.matcher (aPart.getLiteral ()).replaceAll ("\n"), false, true, aFromValue);
           else
           {
             final Object aValue;
@@ -1256,7 +1220,7 @@ final class PLScriptEvaluator
             final String sPart = aValue instanceof final PLRawMarkup aRaw ? aRaw.getMarkup ()
                                                                          : _escapeBlockValue (escapeMarkup (PLScriptValues.getAsString (aValue)),
                                                                                               _isAtLineStart (aSB));
-            _appendPart (aSB, aEscapable, sPart, !bRaw, false, true, aFromValue);
+            _appendPart (aSB, aEscapable, sPart, !bRaw, true, aFromValue);
             // The value is the end of the text; an inserted escape character is before it
             aFromValue.set (aSB.length () - sPart.length (), aSB.length ());
           }
@@ -2098,11 +2062,11 @@ final class PLScriptEvaluator
           }
           break;
         }
-        case "placeholder":
+        case PLScript.ELEMENT_PLACEHOLDER_VALUE:
         {
           final PLScriptAttributes aPHAttrs = _attrs (e, s, null);
           final String sPHName = aPHAttrs.getRequiredString ("name").trim ();
-          if (!PLRawPlaceholder.NAME_PATTERN.matcher (sPHName).matches ())
+          if (!PLACEHOLDER_NAME.matcher (sPHName).matches ())
             throw new PLScriptException ("Invalid placeholder name '" + sPHName + "'");
           final String sPHValue = aPHAttrs.getString ("value");
           aPHAttrs.checkAllOwnAttributesUsed ();

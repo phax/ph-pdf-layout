@@ -669,30 +669,28 @@ public final class PLScriptInterpreterTest
   }
 
   @Test
-  public void testPlaceholdersFromDataAreNotReplaced () throws Exception
+  public void testPlaceholders () throws Exception
   {
-    // Values from the data are shown as they are, the placeholders of the script are replaced
-    final Map <String, ?> aData = Map.of ("v", "${total-page-count}", "w", "$${x}");
-    final String sXML = _doc ("<placeholder name='ph' value='#{v}' />" +
-                              "<text replace-placeholders='true'>A ${total-page-number}/${total-page-count} #{v} #{w}</text>" +
-                              "<richtext replace-placeholders='true'>B ${total-page-count} #{v} #{w}</richtext>" +
-                              "<richtext replace-placeholders='true'>C #{raw ('**' + escapeMarkup (v) + '**')}</richtext>" +
-                              "<text replace-placeholders='true'>D #{placeholder ('total-page-count')} ${ph}</text>" +
-                              "<richtext replace-placeholders='true'>E #{placeholder ('total-page-count')}</richtext>" +
-                              "<text>F ${total-page-count} #{v} #{w}</text>" +
-                              "<richtext>G #{v}</richtext>");
-    _assertContains (_renderAndGetText (sXML, aData, "script-placeholder-protection.pdf"),
-                     "A 1/1 ${total-page-count} $${x}",
-                     "B 1 ${total-page-count} $${x}",
-                     "C ${total-page-count}",
-                     // The value of a placeholder is not searched again
-                     "D 1 ${total-page-count}",
-                     "E 1",
-                     // Without replacement nothing is escaped
-                     "F ${total-page-count} ${total-page-count} $${x}",
-                     "G ${total-page-count}");
+    // Only <placeholder> elements are replaced; "${...}" from the script or the data is plain text
+    final Map <String, ?> aData = Map.of ("v", "${total-page-count}", "a", "$", "b", "{total-page-count}");
+    final String sXML = _doc ("<placeholder-value name='ph' value='#{v}' />" +
+                              "<text>A <placeholder id='total-page-number'/>/<placeholder id='total-page-count'/> " +
+                              "${total-page-count} #{v} #{a}#{b}</text>" +
+                              "<richtext>B **<placeholder id='total-page-count'/>** ${total-page-count} #{v} #{a}#{b} " +
+                              "#{raw ('**' + escapeMarkup (v) + '**')}</richtext>" +
+                              "<text>C <placeholder id='ph'/> <placeholder id='undefined'/></text>" +
+                              "<box>D <placeholder id='total-page-count'/></box>");
+    _assertContains (_renderAndGetText (sXML, aData, "script-placeholders.pdf"),
+                     "A 1/1 ${total-page-count} ${total-page-count} ${total-page-count}",
+                     "B 1 ${total-page-count} ${total-page-count} ${total-page-count} ${total-page-count}",
+                     // The value of a placeholder is shown as it is; an undefined one with its name
+                     "C ${total-page-count} ${undefined}",
+                     // Also in the text of an item
+                     "D 1");
 
-    _assertError (_doc ("<text>#{placeholder ('a b')}</text>"), null, "Invalid placeholder name 'a b'", null);
+    _assertError (_doc ("<text><placeholder id='a b'/></text>"), null, "Invalid placeholder id 'a b'", null);
+    _assertError (_doc ("<text><placeholder /></text>"), null, "The attribute 'id' is required", null);
+    _assertError (_doc ("<text><placeholder id='x' name='y'/></text>"), null, "Unknown attribute 'name'", null);
   }
 
   @Test
@@ -781,7 +779,7 @@ public final class PLScriptInterpreterTest
                   null,
                   "only supported for JPEG images",
                   null);
-    _assertError (_doc ("<placeholder name='a b' value='x' />"), null, "Invalid placeholder name 'a b'", null);
+    _assertError (_doc ("<placeholder-value name='a b' value='x' />"), null, "Invalid placeholder name 'a b'", null);
     _assertError ("<document " + NS + " total-page-count='5' leading-page-count='1'><pageset /></document>",
                   null,
                   "cannot be combined",

@@ -78,6 +78,10 @@ public final class PLScript
   static final String ELEMENT_PARAM = "param";
   static final String ELEMENT_FONT_FAMILY = "font-family";
   static final String ELEMENT_FUNCTION = "function";
+  /** A placeholder like the page number in a text */
+  static final String ELEMENT_PLACEHOLDER = "placeholder";
+  /** The value of a custom placeholder of a page set */
+  static final String ELEMENT_PLACEHOLDER_VALUE = "placeholder-value";
   /**
    * The maximum nesting depth of the XML elements. Deeper scripts are rejected, as they could
    * exhaust the stack.

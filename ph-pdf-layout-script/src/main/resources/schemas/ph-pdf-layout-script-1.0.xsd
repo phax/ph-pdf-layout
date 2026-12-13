@@ -258,7 +258,7 @@
       <xs:element name="footer" type="PageFrameType" />
       <xs:element name="first-page-header" type="PageFrameType" />
       <xs:element name="first-page-footer" type="PageFrameType" />
-      <xs:element name="placeholder" type="PlaceholderType" />
+      <xs:element name="placeholder-value" type="PlaceholderValueType" />
       <xs:element name="page-break" type="PageBreakType" />
       <xs:element ref="text" />
       <xs:element ref="richtext" />
@@ -619,12 +619,25 @@
     <xs:annotation>
       <xs:documentation>Either text (a shortcut for a text element) or elements (stacked vertically if there are several). Text and elements cannot be mixed.</xs:documentation>
     </xs:annotation>
-    <xs:group ref="ContentElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:group ref="ContentElements" />
+      <xs:element ref="placeholder" />
+    </xs:choice>
   </xs:complexType>
 
   <xs:complexType name="TextContentType" mixed="true">
     <xs:annotation>
-      <xs:documentation>Text with templates; br elements are line breaks.</xs:documentation>
+      <xs:documentation>Text with templates; br elements are line breaks, placeholder elements are replaced with their value per page.</xs:documentation>
+    </xs:annotation>
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element ref="br" />
+      <xs:element ref="placeholder" />
+    </xs:choice>
+  </xs:complexType>
+
+  <xs:complexType name="BlocksContentType" mixed="true">
+    <xs:annotation>
+      <xs:documentation>Rich text markup with templates; br elements are line breaks.</xs:documentation>
     </xs:annotation>
     <xs:sequence>
       <xs:element ref="br" minOccurs="0" maxOccurs="unbounded" />
@@ -665,7 +678,10 @@
     </xs:complexContent>
   </xs:complexType>
 
-  <xs:complexType name="PlaceholderType">
+  <xs:complexType name="PlaceholderValueType">
+    <xs:annotation>
+      <xs:documentation>The value of a custom placeholder for all pages of the page set.</xs:documentation>
+    </xs:annotation>
     <xs:attributeGroup ref="StyleAttrs" />
     <xs:attribute name="name" type="xs:string" use="required" />
     <xs:attribute name="value" type="xs:string" />
@@ -927,6 +943,15 @@
     <xs:complexType />
   </xs:element>
 
+  <xs:element name="placeholder">
+    <xs:annotation>
+      <xs:documentation>A placeholder in a text, replaced with its value per page: a predefined one (pageset-index, pageset-number, pageset-count, pageset-page-index, pageset-page-number, pageset-page-count, total-page-index, total-page-number, total-page-count) or the name of a custom one.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required" />
+    </xs:complexType>
+  </xs:element>
+
   <xs:element name="text">
     <xs:complexType mixed="true">
       <xs:complexContent>
@@ -935,11 +960,6 @@
           <xs:attributeGroup ref="ElementAttrs" />
           <xs:attributeGroup ref="SplitAttrs" />
           <xs:attribute name="max-rows" type="xs:string" />
-          <xs:attribute name="replace-placeholders" type="xs:string">
-            <xs:annotation>
-              <xs:documentation>Boolean: replace placeholders like ${total-page-number} when rendering.</xs:documentation>
-            </xs:annotation>
-          </xs:attribute>
           <xs:attribute name="border-radius" type="xs:string" />
         </xs:extension>
       </xs:complexContent>
@@ -956,7 +976,6 @@
           <xs:attributeGroup ref="PropsAttrs" />
           <xs:attributeGroup ref="ElementAttrs" />
           <xs:attributeGroup ref="SplitAttrs" />
-          <xs:attribute name="replace-placeholders" type="xs:string" />
         </xs:extension>
       </xs:complexContent>
     </xs:complexType>
@@ -968,7 +987,7 @@
     </xs:annotation>
     <xs:complexType mixed="true">
       <xs:complexContent>
-        <xs:extension base="TextContentType">
+        <xs:extension base="BlocksContentType">
           <xs:attributeGroup ref="PropsAttrs" />
           <xs:attributeGroup ref="RenderableAttrs" />
           <xs:attribute name="splittable" type="xs:string" />

@@ -168,6 +168,7 @@ Markup syntax (Markdown / CommonMark style for bold, italic and line breaks; the
 | `{link[uri]}…{link}` | wraps the inner text in an external hyperlink (default underline-decorated); `uri` must not contain `{` or `}`, and its scheme must be allowed by `AbstractPLExternalLink.getAllowedURISchemes()` (default http, https, mailto, tel, ftp, ftps) |
 | `{link:none[uri]}…{link}` | hyperlink with no visual decoration |
 | `{link[#name]}…{link}` | internal link jumping to a named anchor declared elsewhere |
+| `{placeholder:name}` | a placeholder like `{placeholder:total-page-count}`, replaced with its value on each page (since v8.5.0) |
 | `{anchor:name}…{anchor}` | declares a named destination targetable by `#name` link URIs |
 | `\*`, `\**`, `\_`, `\__`, `\{`, `\}`, `\\` | backslash-escape any marker; `\{` and `\}` always give the literal brace |
 | bare `\n` / `\r\n` | CommonMark **soft break** — rendered as a single space; word-wrap decides line breaks |
@@ -290,9 +291,38 @@ Add the following to your pom.xml to use this artifact, replacing `x.y.z` with t
 
 Between v4.0.0 and v5.2.2 the `artifactId` was called `ph-pdf-layout4`
 
+# Migration to v8.5.0
+
+Placeholders like the page number are no longer written as `${...}` into a text. `${...}` in a text is now always plain text, so a page footer that used `setReplacePlaceholder (true)` shows e.g. `${total-page-count}` instead of the page count until it is migrated. `setReplacePlaceholder` still compiles (it is deprecated), but does nothing.
+
+**`PLText`**: add the placeholders as parts of the text:
+
+```java
+// Before
+new PLText ("Page " + EPLPlaceholder.TOTAL_PAGE_NUMBER.getVariable () + " of " + EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (), aFont)
+  .setReplacePlaceholder (true);
+// Since v8.5.0
+new PLText ("Page ", aFont).addPlaceholder (EPLPlaceholder.TOTAL_PAGE_NUMBER)
+                           .addText (" of ")
+                           .addPlaceholder (EPLPlaceholder.TOTAL_PAGE_COUNT);
+```
+
+**`PLRichText`**: use the markup token `{placeholder:name}` (or `PLRichTextRun.createPlaceholder`):
+
+```java
+// Before
+PLRichText.createFromMarkup ("Page $\\{total-page-number\\}", aFamily, 10, PLColor.BLACK).setReplacePlaceholder (true);
+// Since v8.5.0
+PLRichText.createFromMarkup ("Page {placeholder:total-page-number}", aFamily, 10, PLColor.BLACK);
+```
+
+**Custom placeholders**: the value is still added under `${name}`, e.g. with `PagePreRenderContext.addPlaceholder ("${pages-1}", ...)`. The text refers to it by the name only: `addPlaceholder ("pages-1")` or `{placeholder:pages-1}`.
+
+Why: placeholders in the text had to be searched in every text, so a value from outside (e.g. an invoice) that contained `${total-page-count}` was replaced as well, and texts that were split over pages lost their placeholders. As parts of the text, placeholders are always exactly where they were added.
+
 # News and Noteworthy
 
-v8.4.6 - work in progress
+v8.5.0 - work in progress
 * Requires at least ph-commons 12.9.2
 * If a `PLTable` without header rows is split over pages, the first row on the next page gets the top border of the first table row, if it has no top border itself.
   So far the continued table had no top border when a grid like `EPLTableGridType.FULL` was applied. See [#30](https://github.com/phax/ph-pdf-layout/issues/30)
@@ -305,9 +335,11 @@ v8.4.6 - work in progress
 * Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
 * Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
 * `ph-pdf-layout-richtext`: a backslash before a line prefix of `PLRichTextBlocks` (e.g. `\-+`) makes the line plain text; added `PLRichTextBlocks.escapeLineMarkers` for untrusted text
-* Added `PLPlaceholderHelper`: placeholders can be escaped as `$${` (shown as `${`, never replaced); use `PLPlaceholderHelper.escape` for untrusted text in texts with replaced placeholders. `PLText` and `PLRichText` replace placeholders with `PLPlaceholderHelper.replace` in one pass, so the value of a placeholder is no longer searched for further placeholders. A literal `$${` in a text with replaced placeholders is now shown as `${`
-* The fragments of a split `PLText` no longer replace placeholders again, so an escaped placeholder stays literal on all pages
-* A `PLText` without placeholder replacement now shows placeholders like `${total-page-count}` as they are. So far they were shown with the width estimate (e.g. `XX`)
+* **Placeholders are now parts of a text** instead of `${...}` inside the text. This is a breaking change, see [Migration to v8.5.0](#migration-to-v850).
+  `PLText` got `addText`, `addPlaceholder (EPLPlaceholder)` and `addPlaceholder (String)` (custom placeholders); `ph-pdf-layout-richtext` got `PLRichTextRun.createPlaceholder` and the markup token `{placeholder:name}`.
+  Placeholders are always replaced, also in texts that are split over pages (so far the following pages showed the width estimate, e.g. `XX`), and text can never become a placeholder.
+  `setReplacePlaceholder` of `PLText` and `PLRichText` is deprecated and does nothing; `${...}` in a text is plain text
+* Added `LoadedFont.getFitToWidth` with special code points that are measured with the width of a replacement text
 * `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
 * New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. An XML Schema for editors is included. See [docs/script-language.md](docs/script-language.md)
 

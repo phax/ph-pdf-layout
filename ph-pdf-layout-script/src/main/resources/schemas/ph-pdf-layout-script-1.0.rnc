@@ -207,7 +207,7 @@ PageSetElement =
   | element footer { PropsAttrs, ItemContent }
   | element first-page-header { PropsAttrs, ItemContent }
   | element first-page-footer { PropsAttrs, ItemContent }
-  | element placeholder { StyleAttrs, attribute name { text }, attribute value { text }? }
+  | element placeholder-value { StyleAttrs, attribute name { text }, attribute value { text }? }
   | element page-break { StyleAttrs, attribute force { text }? }
   | Content
   | PageSetControl
@@ -260,11 +260,20 @@ OutlineEntry =
     OutlineElement*
   }
 
-# Either text (a shortcut for a text element) or elements (stacked vertically if there are several)
-ItemContent = text | ContentElement*
+# Either text (a shortcut for a text element, may contain placeholders) or elements (stacked
+# vertically if there are several)
+ItemContent = mixed { Placeholder* } | ContentElement*
+
+# A placeholder in a text, replaced with its value per page: pageset-index, pageset-number,
+# pageset-count, pageset-page-index, pageset-page-number, pageset-page-count, total-page-index,
+# total-page-number, total-page-count or the name of a custom placeholder
+Placeholder = element placeholder { attribute id { text } }
 
 # Text with templates; br elements are line breaks
-TextContent = mixed { element br { empty }* }
+TextContent = mixed { (element br { empty } | Placeholder)* }
+
+# Rich text markup with templates; br elements are line breaks
+BlocksContent = mixed { element br { empty }* }
 
 # ---------------------------------------------------------------------------------------------
 # Document level
@@ -346,7 +355,6 @@ Text =
   element text {
     PropsAttrs, ElementAttrs, SplitAttrs,
     attribute max-rows { text }?,
-    attribute replace-placeholders { text }?,
     attribute border-radius { text }?,
     TextContent
   }
@@ -354,7 +362,6 @@ Text =
 RichText =
   element richtext {
     PropsAttrs, ElementAttrs, SplitAttrs,
-    attribute replace-placeholders { text }?,
     TextContent
   }
 
@@ -362,7 +369,7 @@ RichTextBlocks =
   element richtext-blocks {
     PropsAttrs, RenderableAttrs,
     attribute splittable { text }?,
-    TextContent
+    BlocksContent
   }
 
 Box =

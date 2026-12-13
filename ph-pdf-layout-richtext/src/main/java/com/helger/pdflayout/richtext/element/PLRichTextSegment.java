@@ -17,6 +17,7 @@
 package com.helger.pdflayout.richtext.element;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.concurrent.Immutable;
 import com.helger.annotation.style.ReturnsMutableObject;
@@ -43,6 +44,7 @@ final class PLRichTextSegment
   private final float m_fWidth;
   private final ICommonsList <IPLRichTextAnnotation> m_aAnnotations;
   private final float m_fBaselineOffsetScale;
+  private final String m_sPlaceholder;
 
   PLRichTextSegment (@NonNull final String sText,
                      @NonNull final FontSpec aFontSpec,
@@ -60,6 +62,18 @@ final class PLRichTextSegment
                      @NonNull final ICommonsList <IPLRichTextAnnotation> aAnnotations,
                      final float fBaselineOffsetScale)
   {
+    this (sText, aFontSpec, aLoadedFont, fWidth, aAnnotations, fBaselineOffsetScale, null);
+  }
+
+  PLRichTextSegment (@NonNull final String sText,
+                     @NonNull final FontSpec aFontSpec,
+                     @NonNull final LoadedFont aLoadedFont,
+                     final float fWidth,
+                     @NonNull final ICommonsList <IPLRichTextAnnotation> aAnnotations,
+                     final float fBaselineOffsetScale,
+                     @Nullable final String sPlaceholder)
+  {
+    m_sPlaceholder = sPlaceholder;
     m_sText = sText;
     m_aFontSpec = aFontSpec;
     m_aLoadedFont = aLoadedFont;
@@ -72,6 +86,15 @@ final class PLRichTextSegment
   String getText ()
   {
     return m_sText;
+  }
+
+  /**
+   * @return The placeholder that this segment shows, or <code>null</code> for text.
+   */
+  @Nullable
+  String getPlaceholder ()
+  {
+    return m_sPlaceholder;
   }
 
   @NonNull

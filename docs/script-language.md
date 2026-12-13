@@ -36,7 +36,7 @@ Design goals:
 
   <pageset size="A4" margin="20mm">
     <footer>
-      <text text-align="right" replace-placeholders="true" font-size="8">Page ${total-page-number} of ${total-page-count}</text>
+      <text text-align="right" font-size="8">Page <placeholder id="total-page-number"/> of <placeholder id="total-page-count"/></text>
     </footer>
 
     <text style="h1">Invoice #{invoice.number}</text>
@@ -123,9 +123,9 @@ replaced by the value of the expression. `##{` produces a literal `#{`.
   the expression (it keeps its type, so lists and maps can be passed to macros).
 * Otherwise the parts are converted to strings and concatenated. `null` becomes the empty string.
 
-`#{}` was chosen because `${...}` is already used by ph-pdf-layout page placeholders
-(`${total-page-number}`), and `{...}` is used by the rich text markup (`{color:#ff0000}`). Both
-pass through templates unchanged.
+`#{}` was chosen because `{...}` is used by the rich text markup (`{color:#ff0000}`), which passes
+through templates unchanged. `${...}` is plain text: page placeholders are elements (see
+`<placeholder>` in section 8).
 
 An attribute whose value evaluates to `null` or to an empty string counts as *not set*. This
 allows conditional attributes like `fill-color="#{odd ? '#f4f4f4' : null}"`.
@@ -207,7 +207,6 @@ primary   := number | string | 'true' | 'false' | 'null'
 | `sqrt(x)` | square root |
 | `alpha(n)` | 0-based index as letters: `a` ... `z`, `aa`, ... |
 | `raw(s)` | marks a string as rich text markup, so it is not escaped (see `<richtext>`) |
-| `placeholder(name)` | a page placeholder like `${total-page-count}` that is not escaped, so it is replaced in texts with `replace-placeholders="true"` (see `<placeholder>`) |
 | `escapeMarkup(s)` | escapes the markup characters of `s`, to build markup from values: `raw('**' + escapeMarkup(name) + '**')` |
 
 The rounding `mode` is one of `half-up` (the default), `half-down`, `half-even` (banker's
@@ -301,7 +300,7 @@ document
 ├── watermark*             drawn on every page of the document
 ├── outline?               PDF bookmarks
 └── pageset+               (also produced by for-each/if/call)
-    ├── placeholder*       custom page placeholders
+    ├── placeholder-value* values of custom page placeholders
     ├── header | first-page-header | footer | first-page-footer
     └── content elements
 ```
@@ -426,19 +425,14 @@ content; several elements are stacked in a vbox), followed by content elements. 
 `first-page-*` element switches on the "different first page" mode; an empty one means "no header
 (or footer) on the first page".
 
-`<placeholder name value>` defines a custom placeholder for this page set: `${name}` is replaced by
-`value` in all texts with `replace-placeholders="true"`, like the built-in `${total-page-count}`
-etc. The name consists of letters, digits, `.`, `_` and `-`.
-
-Only placeholders written in the script are replaced: values of expressions (`#{...}`) are escaped,
-so `${total-page-count}` in the data is shown as it is (see section 11). To create a placeholder in
-an expression, use `placeholder(name)`, e.g. `#{placeholder ('total-page-count')}`; like `raw()`
-it must be the whole value of the expression. `$${` in the script shows `${` without replacing it.
+`<placeholder-value name value>` defines the value of a custom placeholder for all pages of this
+page set; `<placeholder id="name"/>` shows it in a text (see section 8). The name consists of
+letters, digits, `.`, `_` and `-`. The value is shown as it is.
 
 ```xml
 <pageset>
-  <placeholder name="customer" value="#{customer.name}" />
-  <footer><text replace-placeholders="true">${customer} - page ${total-page-number}</text></footer>
+  <placeholder-value name="customer" value="#{customer.name}" />
+  <footer><text><placeholder id="customer"/> - page <placeholder id="total-page-number"/></text></footer>
   ...
 </pageset>
 ```
@@ -499,8 +493,8 @@ most of a page empty. It cannot be combined with `splittable`.
 
 | Element | ph-pdf-layout | Specific attributes | Content |
 |---------|---------------|---------------------|---------|
-| `<text>` | `PLText` | `max-rows`, `splittable`, `replace-placeholders`, `border-radius` | text, `<br/>` |
-| `<richtext>` | `PLRichText` | `splittable`, `replace-placeholders` | rich text markup, `<br/>` |
+| `<text>` | `PLText` | `max-rows`, `splittable`, `border-radius` | text, `<br/>`, `<placeholder/>` |
+| `<richtext>` | `PLRichText` | `splittable` | rich text markup, `<br/>`, `<placeholder/>` |
 | `<richtext-blocks>` | `PLRichTextBlocks` in a `PLVBox` | `splittable` | rich text markup with line based indent and list markers |
 | `<box>` | `PLBox` | `splittable`, `border-radius` | one item (several are stacked in a vbox) or text |
 | `<vbox>` | `PLVBox` | `header-rows`, `splittable`, `full-width` | `<row height>` or content elements |
@@ -537,6 +531,15 @@ Notes:
   size and colour come from the text properties. `font-weight` and `font-style` select the base
   variant of the font family, and the bold and italic markup is relative to it: in a
   `font-weight="bold"` rich text, `*x*` is bold italic.
+* **Placeholders.** `<placeholder id="total-page-count"/>` in `<text>`, `<richtext>` or the text
+  of an item (e.g. `<box>Page <placeholder id="total-page-number"/></box>`) is replaced with its
+  value on each page, also when the text is split over pages. The predefined ids are
+  `pageset-index`, `pageset-number`, `pageset-count`, `pageset-page-index`,
+  `pageset-page-number`, `pageset-page-count`, `total-page-index`, `total-page-number` and
+  `total-page-count`; other ids are custom placeholders (`<placeholder-value>` of the page set or
+  a customizer, see section 10). A placeholder without value is shown as `${id}`. While the layout
+  is prepared, a predefined placeholder is measured with an estimated width. `${...}` in a text is
+  plain text.
 * **Rich text blocks.** `<richtext-blocks>` uses the line prefixes of `PLRichTextBlocks`: `--`
   indents, `-+` is a bullet item, `-#` a numbered item and `-!` ends the indentation; every
   leading space before the prefix is one more level. Each line of the content is one markup line
@@ -714,10 +717,10 @@ with the expression of the result. Conditions are written with `?:`.
 | `PLScriptException` | all script errors, with the element path |
 | `CPLScriptXSD` | the XML Schema of the script language for editors |
 
-Placeholders that are calculated from the page numbers are not evaluated by the script: the
-script passes them through, and the rendering engine replaces them in texts with
-`replace-placeholders="true"`. The values are added by a customizer that applies to all page sets
-and is called after the `<placeholder>` values of the page set were added:
+Placeholders are not evaluated by the script: `<placeholder id>` becomes a placeholder of the text,
+which the rendering engine replaces on each page. Values that are calculated from the page numbers
+are added by a customizer that applies to all page sets and is called after the
+`<placeholder-value>` values of the page set were added:
 
 ```java
 aInterpreter.setPreRenderContextCustomizer (aCtx -> {
@@ -727,7 +730,7 @@ aInterpreter.setPreRenderContextCustomizer (aCtx -> {
 ```
 
 ```xml
-<footer><text replace-placeholders="true">Page ${total-page-number}, ${pages-1} more pages follow</text></footer>
+<footer><text>Page <placeholder id="total-page-number"/>, <placeholder id="pages-1"/> more pages follow</text></footer>
 ```
 
 Fonts on the class path can be declared in the script with `<font-family>`. Other fonts, e.g.
@@ -782,11 +785,9 @@ Further rules:
   `AbstractPLExternalLink.getAllowedURISchemes ()` (default: http, https, mailto, tel, ftp, ftps);
   other links are an error. Internal links (`#anchor`) are always allowed. To show an untrusted URL as text instead, check it in the script
   (see `safeLink` in section 9).
-* Placeholders like `${total-page-count}` are only replaced if they are written in the script or
-  created with `placeholder(name)`. In texts with `replace-placeholders="true"` the values of
-  expressions are escaped (`${` becomes `$${`, which ph-pdf-layout shows as `${`; in rich text a
-  `{` escaped as `\{` never starts a placeholder), so a placeholder in the data is shown as it is.
-  The values of placeholders are not searched for further placeholders.
+* Page placeholders are only created by `<placeholder>` elements of the script. `${...}` in the
+  script or in the data is plain text, and the values of placeholders are shown as they are, so
+  data can never become a placeholder.
 
 ## 12. Implementation architecture
 
