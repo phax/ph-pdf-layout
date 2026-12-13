@@ -1002,7 +1002,7 @@ public class PageLayoutPDF implements IPLVisitable
             aProperties.setSubject (m_sDocumentSubject);
           aProperties.setProducer (PLConfig.PROJECT_NAME +
                                    " " +
-                                   PLConfig.PROJECT_VERSION +
+                                   PLConfig.BUILD_VERSION +
                                    " - " +
                                    PLConfig.PROJECT_URL);
 
@@ -1109,7 +1109,7 @@ public class PageLayoutPDF implements IPLVisitable
         try (final PDDocument aDoc = Loader.loadPDF (aTmpOS.getBufferOrCopy ());
              final OutputStream aBufferedOS = StreamHelper.getBuffered (aOS))
         {
-          final String sProducer = PLConfig.PROJECT_NAME + " " + PLConfig.PROJECT_VERSION;
+          final String sProducer = PLConfig.PROJECT_NAME + " " + PLConfig.BUILD_VERSION;
 
           final XMPMetadata aXmpMetadata = XMPMetadata.createXMPMetadata ();
           final AdobePDFSchema aPDFSchema = aXmpMetadata.createAndAddAdobePDFSchema ();

@@ -16,13 +16,8 @@
  */
 package com.helger.pdflayout;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import com.helger.annotation.concurrent.Immutable;
-import com.helger.base.rt.NonBlockingProperties;
-import com.helger.base.rt.PropertiesHelper;
-import com.helger.io.resource.ClassPathResource;
+import com.helger.base.version.BuildVersionInfo;
 
 /**
  * Contains global configuration constants.
@@ -36,24 +31,33 @@ public final class PLConfig
   public static final String PROJECT_NAME = "ph-pdf-layout";
   /** Project URL */
   public static final String PROJECT_URL = "https://github.com/phax/ph-pdf-layout";
-  /** Current version - from properties file */
+  /**
+   * Current version - from properties file
+   *
+   * @deprecated Use {@link #BUILD_VERSION} instead
+   */
+  @Deprecated (forRemoval = true, since = "8.4.6")
   public static final String PROJECT_VERSION;
-
-  private static final Logger LOGGER = LoggerFactory.getLogger (PLConfig.class);
+  /**
+   * Current version - from properties file
+   *
+   * @since 8.4.6
+   */
+  public static final String BUILD_VERSION;
+  /**
+   * Build timestamp - from properties file
+   *
+   * @since 8.4.6
+   */
+  public static final String BUILD_TIMESTAMP;
 
   static
   {
-    String sProjectVersion = null;
-    final NonBlockingProperties p = PropertiesHelper.loadProperties (ClassPathResource.getInputStream ("ph-pdf-layout-version.properties",
-                                                                                                       PLConfig.class.getClassLoader ()));
-    if (p != null)
-      sProjectVersion = p.get ("version");
-    if (sProjectVersion == null)
-    {
-      sProjectVersion = "undefined";
-      LOGGER.warn ("Failed to load ph-pdf-layout version number");
-    }
-    PROJECT_VERSION = sProjectVersion;
+    final BuildVersionInfo aInfo = BuildVersionInfo.readFromClassPath (PLConfig.class,
+                                                                       "ph-pdf-layout-version.properties");
+    PROJECT_VERSION = aInfo.getVersion ();
+    BUILD_VERSION = aInfo.getVersion ();
+    BUILD_TIMESTAMP = aInfo.getTimestamp ();
   }
 
   private PLConfig ()

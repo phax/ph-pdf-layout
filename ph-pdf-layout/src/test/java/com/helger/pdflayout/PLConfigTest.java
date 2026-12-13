@@ -16,6 +16,9 @@
  */
 package com.helger.pdflayout;
 
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -33,7 +36,11 @@ public final class PLConfigTest
   public void testBasic ()
   {
     assertTrue (StringHelper.isNotEmpty (PLConfig.PROJECT_NAME));
-    assertTrue (StringHelper.isNotEmpty (PLConfig.PROJECT_VERSION));
-    assertTrue (!"undefined".equals (PLConfig.PROJECT_VERSION));
+    assertTrue (StringHelper.isNotEmpty (PLConfig.BUILD_VERSION));
+    assertNotEquals ("undefined", PLConfig.BUILD_VERSION);
+    assertFalse (PLConfig.BUILD_VERSION.contains ("${"));
+    assertNotNull (PLConfig.BUILD_TIMESTAMP);
+    assertNotEquals ("undefined", PLConfig.BUILD_TIMESTAMP);
+    assertFalse (PLConfig.BUILD_TIMESTAMP.contains ("${"));
   }
 }
