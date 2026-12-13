@@ -77,9 +77,12 @@ aPDF.renderTo (new File ("invoice.pdf"));
   an expression.
 * XML Schema: `schemas/ph-pdf-layout-script-1.0.xsd` in the jar (`CPLScriptXSD.getXSD_1_0 ()`),
   for editor support. It checks the element structure and the attribute names; all attribute values
-  are strings, as they may contain templates. The content of control elements and macros is only
-  checked "lax", because it depends on the position where it is used. Scripts are not validated
-  against it when they are parsed; the evaluation checks more than the schema can express.
+  are strings, as they may contain templates. `for-each`, `if` and `choose` are declared per content
+  position, so e.g. a `for-each` in a `<table>` may only contain rows. Only the content of `<macro>`
+  and `<call>` is checked "lax", because it depends on the position where it is used. Scripts are
+  not validated against the schema when they are parsed; the evaluation checks more than the schema
+  can express. `schemas/ph-pdf-layout-script-1.0.rnc` describes the same structure in RELAX NG
+  compact syntax for reading; it is informative and not used by the library.
 * All element and attribute names are lower case, words separated by `-`.
 * Unknown elements and unknown attributes on an element are errors (typo protection). Attributes
   that come from a style are not checked, because a style can be shared by different element types.

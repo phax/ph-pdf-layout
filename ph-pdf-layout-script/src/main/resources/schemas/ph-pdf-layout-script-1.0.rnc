@@ -1,0 +1,427 @@
+# Copyright (C) 2026 Philip Helger (www.helger.com)
+# philip[at]helger[dot]com
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#         http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The ph-pdf-layout script language, version 1.0, as RELAX NG compact syntax.
+#
+# This file is informative and meant for reading: the normative schema is
+# ph-pdf-layout-script-1.0.xsd next to it, and the specification is docs/script-language.md.
+# Neither the library nor its tests use this file. It describes the same structure as the XSD;
+# where RELAX NG can express more, it is a little stricter: elements with item content take either
+# text or elements, not both.
+#
+# All attribute values are text, because almost every attribute may contain a template like #{...}.
+
+default namespace = "urn:com:helger:pdflayout:script:1.0"
+
+start = Document
+
+# ---------------------------------------------------------------------------------------------
+# Attributes
+
+StyleAttrs = attribute style { text }?
+
+TextPropertyAttrs =
+  attribute font-family { text }?,
+  attribute font-weight { text }?,      # normal | bold
+  attribute font-style { text }?,       # normal | italic
+  attribute font-size { text }?,
+  attribute color { text }?,
+  attribute line-spacing { text }?,
+  attribute text-align { text }?,       # left | center | right | justify
+  attribute align-to { text }?          # available | text
+
+PropsAttrs = StyleAttrs, TextPropertyAttrs
+
+RenderableAttrs =
+  attribute id { text }?,
+  attribute anchor { text }?,
+  attribute alt-text { text }?,
+  attribute role { text }?              # H1, H2, P, Div, BlockQuote, Table, Figure, ...
+
+MarginAttrs =
+  attribute margin { text }?,
+  attribute margin-top { text }?,
+  attribute margin-right { text }?,
+  attribute margin-bottom { text }?,
+  attribute margin-left { text }?
+
+PaddingAttrs =
+  attribute padding { text }?,
+  attribute padding-top { text }?,
+  attribute padding-right { text }?,
+  attribute padding-bottom { text }?,
+  attribute padding-left { text }?
+
+BorderAttrs =
+  attribute border { text }?,
+  attribute border-top { text }?,
+  attribute border-right { text }?,
+  attribute border-bottom { text }?,
+  attribute border-left { text }?
+
+ElementAttrs =
+  RenderableAttrs, MarginAttrs, PaddingAttrs, BorderAttrs,
+  attribute fill-color { text }?,
+  attribute min-width { text }?,
+  attribute min-height { text }?,
+  attribute max-width { text }?,
+  attribute max-height { text }?
+
+BlockAttrs =
+  ElementAttrs,
+  attribute h-align { text }?,          # left | center | right
+  attribute v-align { text }?,          # top | middle | bottom
+  attribute full-width { text }?,
+  attribute clip { text }?
+
+SplitAttrs =
+  attribute splittable { text }?,
+  attribute keep-together { text }?     # e.g. 90% or a length; not together with splittable
+
+# ---------------------------------------------------------------------------------------------
+# Control elements, one set per content position: a for-each, if or choose contains the
+# elements of the position where it is used
+
+Let = element let { attribute name { text }, attribute value { text } }
+
+Param =
+  element param {
+    attribute name { text },
+    attribute default { text }?,
+    attribute required { text }?
+  }
+
+ForEachAttrs =
+  attribute var { text },
+  attribute in { text },
+  attribute index { text }?,
+  attribute status { text }?
+
+# The content of a macro and of a call element depends on the position where it is used
+AnyContent = mixed { AnyElement* }
+AnyElement = element * { attribute * { text }*, AnyContent }
+
+Call = element call { attribute macro { text }, attribute * - macro { text }*, AnyContent }
+Slot = element slot { empty }
+
+DocumentControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, DocumentElement* }
+  | element if { attribute test { text }, DocumentElement* }
+  | element choose {
+      element when { attribute test { text }, DocumentElement* }*,
+      element otherwise { DocumentElement* }?
+    }
+
+PageSetControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, PageSetElement* }
+  | element if { attribute test { text }, PageSetElement* }
+  | element choose {
+      element when { attribute test { text }, PageSetElement* }*,
+      element otherwise { PageSetElement* }?
+    }
+
+ContentControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, ContentElement* }
+  | element if { attribute test { text }, ContentElement* }
+  | element choose {
+      element when { attribute test { text }, ContentElement* }*,
+      element otherwise { ContentElement* }?
+    }
+
+VBoxControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, VBoxElement* }
+  | element if { attribute test { text }, VBoxElement* }
+  | element choose {
+      element when { attribute test { text }, VBoxElement* }*,
+      element otherwise { VBoxElement* }?
+    }
+
+HBoxControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, HBoxElement* }
+  | element if { attribute test { text }, HBoxElement* }
+  | element choose {
+      element when { attribute test { text }, HBoxElement* }*,
+      element otherwise { HBoxElement* }?
+    }
+
+TableControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, TableElement* }
+  | element if { attribute test { text }, TableElement* }
+  | element choose {
+      element when { attribute test { text }, TableElement* }*,
+      element otherwise { TableElement* }?
+    }
+
+TableRowControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, TableRowElement* }
+  | element if { attribute test { text }, TableRowElement* }
+  | element choose {
+      element when { attribute test { text }, TableRowElement* }*,
+      element otherwise { TableRowElement* }?
+    }
+
+ListControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, ListElement* }
+  | element if { attribute test { text }, ListElement* }
+  | element choose {
+      element when { attribute test { text }, ListElement* }*,
+      element otherwise { ListElement* }?
+    }
+
+OutlineControl =
+  Let | Call | Slot
+  | element for-each { ForEachAttrs, OutlineElement* }
+  | element if { attribute test { text }, OutlineElement* }
+  | element choose {
+      element when { attribute test { text }, OutlineElement* }*,
+      element otherwise { OutlineElement* }?
+    }
+
+# ---------------------------------------------------------------------------------------------
+# The elements per content position
+
+DocumentElement = PageSet | Watermark | Outline | DocumentControl
+
+PageSetElement =
+  element header { PropsAttrs, ItemContent }
+  | element footer { PropsAttrs, ItemContent }
+  | element first-page-header { PropsAttrs, ItemContent }
+  | element first-page-footer { PropsAttrs, ItemContent }
+  | element placeholder { StyleAttrs, attribute name { text }, attribute value { text }? }
+  | element page-break { StyleAttrs, attribute force { text }? }
+  | Content
+  | PageSetControl
+
+Content =
+  Text | RichText | RichTextBlocks | Box | VBox | HBox | Table | List | Image | Link
+  | InternalLink | Anchor | Spacer
+
+ContentElement = Content | ContentControl
+
+VBoxElement =
+  element row { PropsAttrs, attribute height { text }?, ItemContent }
+  | Content
+  | VBoxControl
+
+HBoxElement =
+  element col { PropsAttrs, attribute width { text }?, ItemContent }   # width: length, %, * or auto
+  | Content
+  | HBoxControl
+
+TableElement = TableRow | TableControl
+
+TableRow =
+  element row {
+    PropsAttrs, SplitAttrs,
+    attribute height { text }?,
+    # Defaults for all cells of the row
+    MarginAttrs, PaddingAttrs, BorderAttrs,
+    attribute fill-color { text }?,
+    attribute h-align { text }?,
+    attribute v-align { text }?,
+    TableRowElement*
+  }
+
+TableRowElement =
+  element cell { PropsAttrs, BlockAttrs, attribute colspan { text }?, ItemContent }
+  | TableRowControl
+
+ListElement =
+  element item { PropsAttrs, attribute marker { text }?, ItemContent }
+  | ListControl
+
+OutlineElement = OutlineEntry | OutlineControl
+
+OutlineEntry =
+  element entry {
+    StyleAttrs,
+    attribute title { text },
+    attribute target { text }?,
+    OutlineElement*
+  }
+
+# Either text (a shortcut for a text element) or elements (stacked vertically if there are several)
+ItemContent = text | ContentElement*
+
+# Text with templates; br elements are line breaks
+TextContent = mixed { element br { empty }* }
+
+# ---------------------------------------------------------------------------------------------
+# Document level
+
+Document =
+  element document {
+    PropsAttrs,
+    attribute version { "1.0" },
+    attribute locale { text }?,
+    attribute title { text }?,
+    attribute author { text }?,
+    attribute creator { text }?,
+    attribute subject { text }?,
+    attribute keywords { text }?,
+    attribute language { text }?,
+    attribute compress { text }?,
+    attribute tagged { text }?,
+    attribute leading-page-count { text }?,
+    attribute trailing-page-count { text }?,
+    attribute total-page-count { text }?,
+    (Param | Style | Macro | Function | FontFamily | DocumentElement)*
+  }
+
+# A named style: the attributes of the elements that use it
+Style =
+  element style {
+    attribute id { text },
+    attribute extends { text }?,
+    attribute * - (id | extends) { text }*
+  }
+
+# A reusable fragment: param elements first, then the content
+Macro = element macro { attribute name { text }, AnyContent }
+
+# A function that returns a value
+Function =
+  element function {
+    attribute name { text },
+    Param*,
+    Let*,
+    element return { attribute value { text } }
+  }
+
+# A font family with fallbacks like in CSS; expressions are not evaluated
+FontFamily =
+  element font-family {
+    attribute id { text },
+    attribute fonts { text },
+    attribute hhea-line-height { text }?
+  }
+
+Watermark =
+  element watermark {
+    PropsAttrs,
+    attribute text { text },
+    attribute opacity { text }?,
+    attribute rotation { text }?,
+    attribute position { text }?,       # center | top | bottom | bottom-right
+    attribute edge-distance { text }?
+  }
+
+Outline = element outline { StyleAttrs, attribute expanded { text }?, OutlineElement* }
+
+PageSet =
+  element pageset {
+    PropsAttrs, MarginAttrs, PaddingAttrs, BorderAttrs,
+    attribute fill-color { text }?,
+    attribute size { text }?,           # e.g. A4
+    attribute orientation { text }?,    # portrait | landscape
+    attribute width { text }?,
+    attribute height { text }?,
+    PageSetElement*
+  }
+
+# ---------------------------------------------------------------------------------------------
+# Content elements
+
+Text =
+  element text {
+    PropsAttrs, ElementAttrs, SplitAttrs,
+    attribute max-rows { text }?,
+    attribute replace-placeholders { text }?,
+    attribute border-radius { text }?,
+    TextContent
+  }
+
+RichText =
+  element richtext {
+    PropsAttrs, ElementAttrs, SplitAttrs,
+    attribute replace-placeholders { text }?,
+    TextContent
+  }
+
+RichTextBlocks =
+  element richtext-blocks {
+    PropsAttrs, RenderableAttrs,
+    attribute splittable { text }?,
+    TextContent
+  }
+
+Box =
+  element box {
+    PropsAttrs, BlockAttrs, SplitAttrs,
+    attribute border-radius { text }?,
+    ItemContent
+  }
+
+VBox =
+  element vbox {
+    PropsAttrs, RenderableAttrs, SplitAttrs,
+    attribute header-rows { text }?,
+    attribute full-width { text }?,
+    VBoxElement*
+  }
+
+HBox = element hbox { PropsAttrs, RenderableAttrs, SplitAttrs, HBoxElement* }
+
+Table =
+  element table {
+    PropsAttrs, RenderableAttrs, MarginAttrs,
+    attribute widths { text },
+    attribute header-rows { text }?,
+    attribute splittable { text }?,
+    attribute grid { text }?,
+    attribute grid-style { text }?,
+    attribute grid-range { text }?,
+    TableElement*
+  }
+
+List =
+  element list {
+    PropsAttrs, RenderableAttrs,
+    attribute type { text }?,           # bullet | decimal | lower-alpha | upper-alpha | text | circle
+    attribute marker { text }?,
+    attribute rich-marker { text }?,
+    attribute marker-width { text }?,
+    attribute splittable { text }?,
+    ListElement*
+  }
+
+Image =
+  element image {
+    PropsAttrs, ElementAttrs,
+    attribute src { text },
+    attribute width { text }?,
+    attribute height { text }?,
+    attribute fit { text }?,            # fill | contain | scale-down
+    attribute encoding { text }?,       # original | jpeg | lossless
+    empty
+  }
+
+Link = element link { PropsAttrs, ElementAttrs, attribute href { text }, ItemContent }
+
+InternalLink =
+  element internal-link { PropsAttrs, ElementAttrs, attribute target { text }, ItemContent }
+
+Anchor = element anchor { PropsAttrs, attribute name { text }, attribute id { text }?, empty }
+
+Spacer =
+  element spacer { PropsAttrs, attribute width { text }?, attribute height { text }?, empty }

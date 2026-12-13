@@ -17,20 +17,22 @@
     limitations under the License.
 
 -->
+
 <!--
   XML Schema of the ph-pdf-layout script language, version 1.0.
-  The specification is docs/script-language.md.
+  The specification is docs/script-language.md. ph-pdf-layout-script-1.0.rnc next to this file is an
+  informative RELAX NG compact version for reading.
 
   The schema checks the element structure and the attribute names. All attribute values are strings,
   because almost every attribute may contain a template like #{...}; the allowed values are documented
   per attribute. The evaluation checks the values and more rules than the schema can express, e.g.
   that text and elements are not mixed in one element.
 
-  Control elements (let, for-each, if, choose, call, slot) can be used in every content position, and
-  the content of for-each, if, when, otherwise and call depends on that position (e.g. rows in a table,
-  cells in a row). XML Schema 1.0 cannot express this, so their content and the content of macros is
-  validated "lax": the globally declared elements are checked, the elements of a specific position
-  (row, col, cell, item, entry and the page set elements) are not.
+  The control elements for-each, if and choose are declared once per content position (document, page
+  set, content, vbox, hbox, table, table row, list, outline), so that e.g. a for-each in a table may
+  only contain rows. The content of a macro and of a call element is only known where it is used, so
+  it is validated "lax": the globally declared elements are checked, the elements of a specific
+  position (row, col, cell, item, entry and the page set elements) are not.
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns="urn:com:helger:pdflayout:script:1.0"
@@ -207,20 +209,104 @@
     </xs:attribute>
   </xs:attributeGroup>
 
-  <!-- Element groups -->
+  <!-- Element groups and control elements per content position -->
 
-  <xs:group name="ControlElements">
+  <xs:group name="DocumentElements">
+    <xs:annotation>
+      <xs:documentation>The elements of the document level.</xs:documentation>
+    </xs:annotation>
     <xs:choice>
+      <xs:element ref="pageset" />
+      <xs:element ref="watermark" />
+      <xs:element ref="outline" />
       <xs:element ref="let" />
-      <xs:element ref="for-each" />
-      <xs:element ref="if" />
-      <xs:element ref="choose" />
+      <xs:element name="for-each" type="DocumentForEachType" />
+      <xs:element name="if" type="DocumentIfType" />
+      <xs:element name="choose" type="DocumentChooseType" />
       <xs:element ref="call" />
       <xs:element ref="slot" />
     </xs:choice>
   </xs:group>
 
+  <xs:complexType name="DocumentForEachType">
+    <xs:group ref="DocumentElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="DocumentIfType">
+    <xs:group ref="DocumentElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="DocumentOtherwiseType">
+    <xs:group ref="DocumentElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="DocumentChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="DocumentIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="DocumentOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="PageSetElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a page set.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="header" type="PageFrameType" />
+      <xs:element name="footer" type="PageFrameType" />
+      <xs:element name="first-page-header" type="PageFrameType" />
+      <xs:element name="first-page-footer" type="PageFrameType" />
+      <xs:element name="placeholder" type="PlaceholderType" />
+      <xs:element name="page-break" type="PageBreakType" />
+      <xs:element ref="text" />
+      <xs:element ref="richtext" />
+      <xs:element ref="richtext-blocks" />
+      <xs:element ref="box" />
+      <xs:element ref="vbox" />
+      <xs:element ref="hbox" />
+      <xs:element ref="table" />
+      <xs:element ref="list" />
+      <xs:element ref="image" />
+      <xs:element ref="link" />
+      <xs:element ref="internal-link" />
+      <xs:element ref="anchor" />
+      <xs:element ref="spacer" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="PageSetForEachType" />
+      <xs:element name="if" type="PageSetIfType" />
+      <xs:element name="choose" type="PageSetChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="PageSetForEachType">
+    <xs:group ref="PageSetElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="PageSetIfType">
+    <xs:group ref="PageSetElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="PageSetOtherwiseType">
+    <xs:group ref="PageSetElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="PageSetChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="PageSetIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="PageSetOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
   <xs:group name="ContentElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a content position (box, cell, row, column, item, link, header, footer).</xs:documentation>
+    </xs:annotation>
     <xs:choice>
       <xs:element ref="text" />
       <xs:element ref="richtext" />
@@ -235,11 +321,290 @@
       <xs:element ref="internal-link" />
       <xs:element ref="anchor" />
       <xs:element ref="spacer" />
-      <xs:group ref="ControlElements" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="ContentForEachType" />
+      <xs:element name="if" type="ContentIfType" />
+      <xs:element name="choose" type="ContentChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
     </xs:choice>
   </xs:group>
 
+  <xs:complexType name="ContentForEachType">
+    <xs:group ref="ContentElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="ContentIfType">
+    <xs:group ref="ContentElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="ContentOtherwiseType">
+    <xs:group ref="ContentElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="ContentChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="ContentIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="ContentOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="VBoxElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a vbox.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="row" type="VBoxRowType" />
+      <xs:element ref="text" />
+      <xs:element ref="richtext" />
+      <xs:element ref="richtext-blocks" />
+      <xs:element ref="box" />
+      <xs:element ref="vbox" />
+      <xs:element ref="hbox" />
+      <xs:element ref="table" />
+      <xs:element ref="list" />
+      <xs:element ref="image" />
+      <xs:element ref="link" />
+      <xs:element ref="internal-link" />
+      <xs:element ref="anchor" />
+      <xs:element ref="spacer" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="VBoxForEachType" />
+      <xs:element name="if" type="VBoxIfType" />
+      <xs:element name="choose" type="VBoxChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="VBoxForEachType">
+    <xs:group ref="VBoxElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="VBoxIfType">
+    <xs:group ref="VBoxElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="VBoxOtherwiseType">
+    <xs:group ref="VBoxElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="VBoxChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="VBoxIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="VBoxOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="HBoxElements">
+    <xs:annotation>
+      <xs:documentation>The elements of an hbox.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="col" type="HBoxColType" />
+      <xs:element ref="text" />
+      <xs:element ref="richtext" />
+      <xs:element ref="richtext-blocks" />
+      <xs:element ref="box" />
+      <xs:element ref="vbox" />
+      <xs:element ref="hbox" />
+      <xs:element ref="table" />
+      <xs:element ref="list" />
+      <xs:element ref="image" />
+      <xs:element ref="link" />
+      <xs:element ref="internal-link" />
+      <xs:element ref="anchor" />
+      <xs:element ref="spacer" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="HBoxForEachType" />
+      <xs:element name="if" type="HBoxIfType" />
+      <xs:element name="choose" type="HBoxChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="HBoxForEachType">
+    <xs:group ref="HBoxElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="HBoxIfType">
+    <xs:group ref="HBoxElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="HBoxOtherwiseType">
+    <xs:group ref="HBoxElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="HBoxChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="HBoxIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="HBoxOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="TableElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a table.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="row" type="TableRowType" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="TableForEachType" />
+      <xs:element name="if" type="TableIfType" />
+      <xs:element name="choose" type="TableChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="TableForEachType">
+    <xs:group ref="TableElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="TableIfType">
+    <xs:group ref="TableElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="TableOtherwiseType">
+    <xs:group ref="TableElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="TableChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="TableIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="TableOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="TableRowElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a table row.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="cell" type="TableCellType" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="TableRowForEachType" />
+      <xs:element name="if" type="TableRowIfType" />
+      <xs:element name="choose" type="TableRowChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="TableRowForEachType">
+    <xs:group ref="TableRowElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="TableRowIfType">
+    <xs:group ref="TableRowElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="TableRowOtherwiseType">
+    <xs:group ref="TableRowElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="TableRowChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="TableRowIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="TableRowOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="ListElements">
+    <xs:annotation>
+      <xs:documentation>The elements of a list.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="item" type="ListItemType" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="ListForEachType" />
+      <xs:element name="if" type="ListIfType" />
+      <xs:element name="choose" type="ListChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="ListForEachType">
+    <xs:group ref="ListElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="ListIfType">
+    <xs:group ref="ListElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="ListOtherwiseType">
+    <xs:group ref="ListElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="ListChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="ListIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="ListOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:group name="OutlineElements">
+    <xs:annotation>
+      <xs:documentation>The elements of an outline or outline entry.</xs:documentation>
+    </xs:annotation>
+    <xs:choice>
+      <xs:element name="entry" type="OutlineEntryType" />
+      <xs:element ref="let" />
+      <xs:element name="for-each" type="OutlineForEachType" />
+      <xs:element name="if" type="OutlineIfType" />
+      <xs:element name="choose" type="OutlineChooseType" />
+      <xs:element ref="call" />
+      <xs:element ref="slot" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="OutlineForEachType">
+    <xs:group ref="OutlineElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="ForEachAttrs" />
+  </xs:complexType>
+
+  <xs:complexType name="OutlineIfType">
+    <xs:group ref="OutlineElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="test" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="OutlineOtherwiseType">
+    <xs:group ref="OutlineElements" minOccurs="0" maxOccurs="unbounded" />
+  </xs:complexType>
+
+  <xs:complexType name="OutlineChooseType">
+    <xs:sequence>
+      <xs:element name="when" type="OutlineIfType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:element name="otherwise" type="OutlineOtherwiseType" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
   <!-- Types -->
+
+  <xs:attributeGroup name="ForEachAttrs">
+    <xs:attribute name="var" type="xs:string" use="required" />
+    <xs:attribute name="in" type="xs:string" use="required">
+      <xs:annotation>
+        <xs:documentation>An expression for a list or a map.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="index" type="xs:string" />
+    <xs:attribute name="status" type="xs:string" />
+  </xs:attributeGroup>
 
   <xs:complexType name="AnyContentType" mixed="true">
     <xs:annotation>
@@ -300,11 +665,77 @@
     </xs:complexContent>
   </xs:complexType>
 
+  <xs:complexType name="PlaceholderType">
+    <xs:attributeGroup ref="StyleAttrs" />
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="value" type="xs:string" />
+  </xs:complexType>
+
+  <xs:complexType name="PageBreakType">
+    <xs:attributeGroup ref="StyleAttrs" />
+    <xs:attribute name="force" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Boolean.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="VBoxRowType" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="ItemContentType">
+        <xs:attributeGroup ref="PropsAttrs" />
+        <xs:attribute name="height" type="xs:string" />
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="HBoxColType" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="ItemContentType">
+        <xs:attributeGroup ref="PropsAttrs" />
+        <xs:attribute name="width" type="xs:string">
+          <xs:annotation>
+            <xs:documentation>A length, a percentage, * or auto.</xs:documentation>
+          </xs:annotation>
+        </xs:attribute>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="TableRowType">
+    <xs:group ref="TableRowElements" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attributeGroup ref="PropsAttrs" />
+    <xs:attributeGroup ref="SplitAttrs" />
+    <xs:attribute name="height" type="xs:string" />
+    <xs:attributeGroup ref="MarginAttrs" />
+    <xs:attributeGroup ref="PaddingAttrs" />
+    <xs:attributeGroup ref="BorderAttrs" />
+    <xs:attribute name="fill-color" type="xs:string" />
+    <xs:attribute name="h-align" type="xs:string" />
+    <xs:attribute name="v-align" type="xs:string" />
+  </xs:complexType>
+
+  <xs:complexType name="TableCellType" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="ItemContentType">
+        <xs:attributeGroup ref="PropsAttrs" />
+        <xs:attributeGroup ref="BlockAttrs" />
+        <xs:attribute name="colspan" type="xs:string" />
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:complexType name="ListItemType" mixed="true">
+    <xs:complexContent>
+      <xs:extension base="ItemContentType">
+        <xs:attributeGroup ref="PropsAttrs" />
+        <xs:attribute name="marker" type="xs:string" />
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
   <xs:complexType name="OutlineEntryType">
-    <xs:choice minOccurs="0" maxOccurs="unbounded">
-      <xs:element name="entry" type="OutlineEntryType" />
-      <xs:group ref="ControlElements" />
-    </xs:choice>
+    <xs:group ref="OutlineElements" minOccurs="0" maxOccurs="unbounded" />
     <xs:attributeGroup ref="StyleAttrs" />
     <xs:attribute name="title" type="xs:string" use="required" />
     <xs:attribute name="target" type="xs:string">
@@ -324,10 +755,7 @@
         <xs:element ref="macro" />
         <xs:element ref="function" />
         <xs:element ref="font-family" />
-        <xs:element ref="pageset" />
-        <xs:element ref="watermark" />
-        <xs:element ref="outline" />
-        <xs:group ref="ControlElements" />
+        <xs:group ref="DocumentElements" />
       </xs:choice>
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attribute name="version" use="required">
@@ -460,10 +888,7 @@
       <xs:documentation>The bookmarks of the PDF.</xs:documentation>
     </xs:annotation>
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="entry" type="OutlineEntryType" />
-        <xs:group ref="ControlElements" />
-      </xs:choice>
+      <xs:group ref="OutlineElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="StyleAttrs" />
       <xs:attribute name="expanded" type="xs:string">
         <xs:annotation>
@@ -475,30 +900,7 @@
 
   <xs:element name="pageset">
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="header" type="PageFrameType" />
-        <xs:element name="footer" type="PageFrameType" />
-        <xs:element name="first-page-header" type="PageFrameType" />
-        <xs:element name="first-page-footer" type="PageFrameType" />
-        <xs:element name="placeholder">
-          <xs:complexType>
-            <xs:attributeGroup ref="StyleAttrs" />
-            <xs:attribute name="name" type="xs:string" use="required" />
-            <xs:attribute name="value" type="xs:string" />
-          </xs:complexType>
-        </xs:element>
-        <xs:element name="page-break">
-          <xs:complexType>
-            <xs:attributeGroup ref="StyleAttrs" />
-            <xs:attribute name="force" type="xs:string">
-              <xs:annotation>
-                <xs:documentation>Boolean.</xs:documentation>
-              </xs:annotation>
-            </xs:attribute>
-          </xs:complexType>
-        </xs:element>
-        <xs:group ref="ContentElements" />
-      </xs:choice>
+      <xs:group ref="PageSetElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attributeGroup ref="MarginAttrs" />
       <xs:attributeGroup ref="PaddingAttrs" />
@@ -590,19 +992,7 @@
 
   <xs:element name="vbox">
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="row">
-          <xs:complexType mixed="true">
-            <xs:complexContent>
-              <xs:extension base="ItemContentType">
-                <xs:attributeGroup ref="PropsAttrs" />
-                <xs:attribute name="height" type="xs:string" />
-              </xs:extension>
-            </xs:complexContent>
-          </xs:complexType>
-        </xs:element>
-        <xs:group ref="ContentElements" />
-      </xs:choice>
+      <xs:group ref="VBoxElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attributeGroup ref="RenderableAttrs" />
       <xs:attributeGroup ref="SplitAttrs" />
@@ -613,23 +1003,7 @@
 
   <xs:element name="hbox">
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="col">
-          <xs:complexType mixed="true">
-            <xs:complexContent>
-              <xs:extension base="ItemContentType">
-                <xs:attributeGroup ref="PropsAttrs" />
-                <xs:attribute name="width" type="xs:string">
-                  <xs:annotation>
-                    <xs:documentation>A length, a percentage, * or auto.</xs:documentation>
-                  </xs:annotation>
-                </xs:attribute>
-              </xs:extension>
-            </xs:complexContent>
-          </xs:complexType>
-        </xs:element>
-        <xs:group ref="ContentElements" />
-      </xs:choice>
+      <xs:group ref="HBoxElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attributeGroup ref="RenderableAttrs" />
       <xs:attributeGroup ref="SplitAttrs" />
@@ -638,36 +1012,7 @@
 
   <xs:element name="table">
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="row">
-          <xs:complexType>
-            <xs:choice minOccurs="0" maxOccurs="unbounded">
-              <xs:element name="cell">
-                <xs:complexType mixed="true">
-                  <xs:complexContent>
-                    <xs:extension base="ItemContentType">
-                      <xs:attributeGroup ref="PropsAttrs" />
-                      <xs:attributeGroup ref="BlockAttrs" />
-                      <xs:attribute name="colspan" type="xs:string" />
-                    </xs:extension>
-                  </xs:complexContent>
-                </xs:complexType>
-              </xs:element>
-              <xs:group ref="ControlElements" />
-            </xs:choice>
-            <xs:attributeGroup ref="PropsAttrs" />
-            <xs:attributeGroup ref="SplitAttrs" />
-            <xs:attribute name="height" type="xs:string" />
-            <xs:attributeGroup ref="MarginAttrs" />
-            <xs:attributeGroup ref="PaddingAttrs" />
-            <xs:attributeGroup ref="BorderAttrs" />
-            <xs:attribute name="fill-color" type="xs:string" />
-            <xs:attribute name="h-align" type="xs:string" />
-            <xs:attribute name="v-align" type="xs:string" />
-          </xs:complexType>
-        </xs:element>
-        <xs:group ref="ControlElements" />
-      </xs:choice>
+      <xs:group ref="TableElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attributeGroup ref="RenderableAttrs" />
       <xs:attributeGroup ref="MarginAttrs" />
@@ -694,19 +1039,7 @@
 
   <xs:element name="list">
     <xs:complexType>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="item">
-          <xs:complexType mixed="true">
-            <xs:complexContent>
-              <xs:extension base="ItemContentType">
-                <xs:attributeGroup ref="PropsAttrs" />
-                <xs:attribute name="marker" type="xs:string" />
-              </xs:extension>
-            </xs:complexContent>
-          </xs:complexType>
-        </xs:element>
-        <xs:group ref="ControlElements" />
-      </xs:choice>
+      <xs:group ref="ListElements" minOccurs="0" maxOccurs="unbounded" />
       <xs:attributeGroup ref="PropsAttrs" />
       <xs:attributeGroup ref="RenderableAttrs" />
       <xs:attribute name="type" type="xs:string">
@@ -785,7 +1118,9 @@
     </xs:complexType>
   </xs:element>
 
-  <!-- Control elements -->
+  <!-- Control elements. let, call and slot are used in all positions. The global for-each, if and
+       choose are only used in the lax content of macros and call elements; in all other positions
+       the declarations of the position are used. -->
 
   <xs:element name="let" type="LetType" />
 

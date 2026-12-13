@@ -84,6 +84,20 @@ public final class PLScriptXSDTest
   }
 
   @Test
+  public void testValidControlElements () throws Exception
+  {
+    final Validator aValidator = _getSchema ().newValidator ();
+    final String sNS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+    for (final String sXML : new String [] { "<document " + sNS + " version='1.0'><for-each var='p' in='#{l}'><pageset><header>x</header></pageset></for-each></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><if test='true'><footer>x</footer><page-break /></if></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><table widths='*'><for-each var='x' in='#{l}'><row><choose><when test='true'><cell>a</cell></when><otherwise><cell>b</cell></otherwise></choose></row></for-each></table></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><vbox><if test='true'><row>a</row><text>b</text></if></vbox><hbox><for-each var='x' in='#{l}'><col>x</col></for-each></hbox></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><outline><for-each var='x' in='#{l}'><entry title='x'><if test='true'><entry title='y' /></if></entry></for-each></outline><pageset /></document>",
+                                             "<document " + sNS + " version='1.0'><macro name='m'><param name='p' /><row><cell><slot /></cell></row></macro><pageset><table widths='*'><call macro='m' p='1'>x</call></table></pageset></document>" })
+      aValidator.validate (new StreamSource (new StringReader (sXML)));
+  }
+
+  @Test
   public void testInvalidScripts () throws Exception
   {
     final Validator aValidator = _getSchema ().newValidator ();
@@ -95,7 +109,14 @@ public final class PLScriptXSDTest
                                              "<document " + sNS + " version='1.0'><pageset><table widths='*'><cell /></table></pageset></document>",
                                              "<document " + sNS + " version='1.0'><pageset><text><b /></text></pageset></document>",
                                              "<document " + sNS + " version='1.0'><function name='f' /></document>",
-                                             "<document version='1.0'><pageset /></document>" })
+                                             "<document version='1.0'><pageset /></document>",
+                                             // Control elements contain the elements of their position
+                                             "<document " + sNS + " version='1.0'><pageset><table widths='*'><for-each var='x' in='#{l}'><text>x</text></for-each></table></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><for-each var='x' in='#{l}'><row /></for-each></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><table widths='*'><row><if test='true'><row /></if></row></table></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><list><choose><when test='true'><text>x</text></when></choose></list></pageset></document>",
+                                             "<document " + sNS + " version='1.0'><if test='true'><style id='s' /></if><pageset /></document>",
+                                             "<document " + sNS + " version='1.0'><pageset><box><for-each var='x' in='#{l}'><page-break /></for-each></box></pageset></document>" })
       try
       {
         aValidator.validate (new StreamSource (new StringReader (sXML)));
