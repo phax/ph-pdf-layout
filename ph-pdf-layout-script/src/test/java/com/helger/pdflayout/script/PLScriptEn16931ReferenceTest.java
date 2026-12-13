@@ -43,19 +43,18 @@ import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
 
 /**
- * Creates the PDFs of the minimal and the full example invoice of phlox
- * (https://github.com/phax/phlox), the visualiser of EN 16931 invoices, with the script
- * <code>scripts/reference/phlox.xml</code> and compares them pixel by pixel with the PDFs created by
- * phlox with its default template (<code>phlox/*-invoice-en.pdf</code>, created with the same
- * version of ph-pdf-layout).
+ * Creates the PDFs of the minimal and the full example invoice of EN 16931:2026 with the script
+ * <code>scripts/reference/en16931.xml</code> and compares them pixel by pixel with the reference PDFs
+ * <code>en16931/*-invoice-en.pdf</code>. The reference PDFs were created by phlox
+ * (https://github.com/phax/phlox) with the same version of ph-pdf-layout.
  *
  * @author Philip Helger
  */
-public final class PLScriptPhloxReferenceTest
+public final class PLScriptEn16931ReferenceTest
 {
-  private static final PLScript SCRIPT = PLScript.read (new ClassPathResource ("scripts/reference/phlox.xml"));
+  private static final PLScript SCRIPT = PLScript.read (new ClassPathResource ("scripts/reference/en16931.xml"));
 
-  /** The page margin of phlox: 20 mm */
+  /** The page margin: 20 mm */
   private static final float MARGIN = 56.692913f;
   private static final float CONTENT_WIDTH = PDRectangle.A4.getWidth () - (MARGIN + MARGIN);
   private static final float BODY_FONT_SIZE = 10f;
@@ -65,12 +64,12 @@ public final class PLScriptPhloxReferenceTest
   private static final float ROW_GAP = 14f;
 
   /**
-   * The column widths of a table as calculated by phlox: each column gets the width of its longest
+   * The column widths of a table: each column gets the width of its longest
    * word first, so that amounts do not wrap, and the rest of the width is shared in proportion to
    * the longest content of the columns.
    *
    * @param aRows
-   *        The rich text markup of the cells, row by row. As in phlox, the length of a cell is the
+   *        The rich text markup of the cells, row by row. The length of a cell is the
    *        length of its texts, and the words are taken from each text separately: a line break or
    *        an emphasis ends a text. May not be <code>null</code>.
    * @param nHeaderRows
@@ -81,7 +80,7 @@ public final class PLScriptPhloxReferenceTest
    * @return The widths as percentages, e.g. <code>"40.0% 60.0%"</code>.
    */
   @NonNull
-  static String getPhloxColumnWidths (@NonNull final List <?> aRows,
+  static String getEn16931ColumnWidths (@NonNull final List <?> aRows,
                                       final int nHeaderRows,
                                       @Nullable final Float aCellPercent)
   {
@@ -161,8 +160,8 @@ public final class PLScriptPhloxReferenceTest
   @NonNull
   private static PLScriptInterpreter _createInterpreter ()
   {
-    return new PLScriptInterpreter ().registerFunction ("phloxColumnWidths",
-                                                        (c, a) -> getPhloxColumnWidths (PLScriptValues.getAsList (a.get (0)),
+    return new PLScriptInterpreter ().registerFunction ("en16931ColumnWidths",
+                                                        (c, a) -> getEn16931ColumnWidths (PLScriptValues.getAsList (a.get (0)),
                                                                                         PLScriptValues.getAsBigDecimal (a.get (1))
                                                                                                       .intValue (),
                                                                                         a.size () > 2 && a.get (2) != null ? Float.valueOf (PLScriptValues.getAsBigDecimal (a.get (2))
@@ -258,9 +257,9 @@ public final class PLScriptPhloxReferenceTest
   @NonNull
   private static Map <String, Object> _createFullInvoice () throws IOException
   {
-    // The EPC QR code phlox creates for the credit transfer, as data URL
+    // The EPC QR code of the credit transfer, as data URL
     final String sQRCode = "data:image/png;base64," +
-                           Base64.encodeBytes (StreamHelper.getAllBytes (new ClassPathResource ("images/phlox-epc-qrcode.png")));
+                           Base64.encodeBytes (StreamHelper.getAllBytes (new ClassPathResource ("images/en16931-epc-qrcode.png")));
     final Map <String, Object> aLine = _map ("id",
                                              "1",
                                              "name",
@@ -512,22 +511,22 @@ public final class PLScriptPhloxReferenceTest
   @Test
   public void testColumnWidths ()
   {
-    // The widths phlox calculated for the tables of the minimal invoice
+    // The widths of the tables of the minimal invoice
     assertEquals ("46.30191% 53.69809%",
-                  getPhloxColumnWidths (List.of (List.of ("Invoice issue date", "January 15, 2026"),
+                  getEn16931ColumnWidths (List.of (List.of ("Invoice issue date", "January 15, 2026"),
                                                  List.of ("Invoice currency code", "EUR"),
                                                  List.of ("Invoice type code", "380 — Commercial invoice")),
                                         0,
                                         Float.valueOf (100)));
     assertEquals ("48.340454% 51.659542%",
-                  getPhloxColumnWidths (List.of (List.of ("Amount due", "€\u00a0120.00")), 0, Float.valueOf (42)));
+                  getEn16931ColumnWidths (List.of (List.of ("Amount due", "€\u00a0120.00")), 0, Float.valueOf (42)));
   }
 
   @Test
   public void testFullInvoice () throws PDFCreationException, IOException
   {
     PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT, Map.of ("invoice", _createFullInvoice ())),
-                                           "phlox/full-invoice-en.pdf");
+                                           "en16931/full-invoice-en.pdf");
   }
 
   @Test
@@ -535,6 +534,6 @@ public final class PLScriptPhloxReferenceTest
   {
     PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT,
                                                                                 Map.of ("invoice", _createMinimalInvoice ())),
-                                           "phlox/minimal-invoice-en.pdf");
+                                           "en16931/minimal-invoice-en.pdf");
   }
 }
