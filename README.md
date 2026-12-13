@@ -274,6 +274,7 @@ v8.4.6 - work in progress
 * Added `IPLSplittableObject.splitElementVert(float, float, boolean)` for the forced splitting. The default implementation ignores the forced mode
 * Added the public constants `PLConfig.BUILD_VERSION` and `PLConfig.BUILD_TIMESTAMP`. The constant `PLConfig.PROJECT_VERSION` is deprecated for removal
 * `PLConfig` now reads the version via `BuildVersionInfo` from ph-commons
+* `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
 
 v8.4.5 - 2026-11-27
 * The test library `pdfcompare` is no longer a compile dependency of `ph-pdf-layout`, so it is no longer pulled into projects using it
