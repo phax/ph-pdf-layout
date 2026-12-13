@@ -62,6 +62,62 @@
       </pageset>
     </when>
 
+    <when test="test eq 'test1'">
+      <pageset margin="50 30" padding="15">
+        <header><text border-bottom="1 black" text-align="center">Das ist die Kopfzeile</text></header>
+        <footer>
+          <text replace-placeholders="true" border-top="1 black" text-align="center">Das ist die Fusszeile, Seite ${total-page-number} von ${total-page-count}</text>
+        </footer>
+        <text>Zeile 1</text>
+        <hbox>
+          <col width="30%">
+            <text margin="10" padding="5" text-align="left" border-top="1 green" border-right="1 blue" border-bottom="1 cyan"
+                  border-left="1 red">#{col1}</text>
+          </col>
+          <text color="blue" border="1 red" text-align="center" max-rows="3">#{col2}</text>
+          <text margin-top="10" padding="5" border="1 green dash 3" text-align="right">Spalte 3 mit Text Spalte 3 mit Text Spalte 3 mit Text Ende</text>
+          <text font-style="italic" border="1 red" text-align="left">Spalte 4 mit Text Spalte 4 mit Text Spalte 4 mit Text Ende</text>
+        </hbox>
+        <hbox>
+          <text font-size="24" text-align="center">Column 1</text>
+          <vbox>
+            <text>Column 2, Row 1</text>
+            <text font-size="12" color="red" fill-color="#dddddd">Column 2, Row 2</text>
+            <text font-size="12">Column 2, Row 3</text>
+          </vbox>
+          <vbox>
+            <text>Column 3, Row 1</text>
+            <text>Column 3, Row 2</text>
+            <text fill-color="#dddddd">Column 3, Row 3</text>
+          </vbox>
+        </hbox>
+        <text text-align="center" border="1 black">#{t}</text>
+        <text font-size="12" text-align="right" fill-color="red" padding="0 5">#{t}</text>
+        <text font-family="courier" font-size="14">#{t}</text>
+        <text font-size="12" text-align="center">#{t}</text>
+        <text text-align="right">#{t}</text>
+        <text font-size="12">#{t}</text>
+        <text text-align="center">#{t}</text>
+        <text font-size="12" text-align="right">#{t}</text>
+        <text>#{t}</text>
+        <text font-size="12" text-align="center">#{t}</text>
+      </pageset>
+      <pageset width="#{squareSize}" height="#{squareSize}" margin="50 30" padding="15">
+        <text text-align="right">#{t}</text>
+        <text font-size="12">#{t}</text>
+      </pageset>
+      <pageset size="A4" orientation="landscape" margin="50 30" padding="15">
+        <header><text border-bottom="1 black" text-align="center">Das ist die Kopfzeile3</text></header>
+        <footer>
+          <!-- ${pages-1} is calculated by the customizer of the interpreter -->
+          <text replace-placeholders="true" border-top="1 black" text-align="center">Das ist die Fusszeile3, Seite ${pageset-page-number} von ${pageset-page-count} bzw. ${total-page-number} von ${total-page-count}; my value: ${pages-1}</text>
+        </footer>
+        <text>Zeile 1<br />
+          <br />
+          Zeile 3</text>
+      </pageset>
+    </when>
+
     <when test="test eq 'test-properties'">
       <pageset margin="30">
         <text>Dummy line</text>

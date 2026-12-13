@@ -29,6 +29,7 @@ import com.helger.base.enforce.ValueEnforcer;
 import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.render.IPreRenderContextCustomizer;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
 import com.helger.pdflayout.script.expr.IPLScriptFunction;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
@@ -62,6 +63,7 @@ public class PLScriptInterpreter
   private IPLScriptResourceResolver m_aResourceResolver = IPLScriptResourceResolver.createDefault (null);
   private Locale m_aDefaultLocale = DEFAULT_LOCALE;
   private Clock m_aClock = Clock.systemDefaultZone ();
+  private IPreRenderContextCustomizer m_aPreRenderContextCustomizer;
 
   public PLScriptInterpreter ()
   {
@@ -222,6 +224,41 @@ public class PLScriptInterpreter
   {
     ValueEnforcer.notNull (aClock, "Clock");
     m_aClock = aClock;
+    return this;
+  }
+
+  /**
+   * @return The customizer that is called before each page of every page set is rendered, or
+   *         <code>null</code>. Default is <code>null</code>.
+   */
+  @Nullable
+  public final IPreRenderContextCustomizer getPreRenderContextCustomizer ()
+  {
+    return m_aPreRenderContextCustomizer;
+  }
+
+  /**
+   * Set a customizer that is called before each page of every page set is rendered, e.g. to add
+   * placeholders that are calculated from the page numbers. Placeholders like
+   * <code>${pages-1}</code> are passed through by the script and replaced by the rendering engine
+   * in texts with <code>replace-placeholders="true"</code>. The placeholders of
+   * <code>&lt;placeholder&gt;</code> are added before the customizer is called.
+   *
+   * <pre>
+   * aInterpreter.setPreRenderContextCustomizer (aCtx -&gt; {
+   *   final int nTotal = aCtx.getPlaceholderAsInt (EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (), -1);
+   *   aCtx.addPlaceholder ("${pages-1}", nTotal - 1);
+   * });
+   * </pre>
+   *
+   * @param aPreRenderContextCustomizer
+   *        The customizer. May be <code>null</code>.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setPreRenderContextCustomizer (@Nullable final IPreRenderContextCustomizer aPreRenderContextCustomizer)
+  {
+    m_aPreRenderContextCustomizer = aPreRenderContextCustomizer;
     return this;
   }
 

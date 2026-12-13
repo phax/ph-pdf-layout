@@ -78,6 +78,7 @@ import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.table.PLTableCell;
 import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
+import com.helger.pdflayout.render.IPreRenderContextCustomizer;
 import com.helger.pdflayout.render.PLOutlineBuilder;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
@@ -1705,8 +1706,14 @@ final class PLScriptEvaluator
           break;
       }
     });
-    if (aPlaceholders.isNotEmpty ())
-      ret.setPreRenderContextCustomizer (aCtx -> aPlaceholders.forEach (aCtx::addPlaceholder));
+    // The script placeholders first, so that the customizer of the interpreter can use them
+    final IPreRenderContextCustomizer aCustomizer = m_aInterpreter.getPreRenderContextCustomizer ();
+    if (aPlaceholders.isNotEmpty () || aCustomizer != null)
+      ret.setPreRenderContextCustomizer (aCtx -> {
+        aPlaceholders.forEach (aCtx::addPlaceholder);
+        if (aCustomizer != null)
+          aCustomizer.customizePreRenderContext (aCtx);
+      });
     return ret;
   }
 

@@ -25,6 +25,7 @@ import java.util.Map;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import org.jspecify.annotations.NonNull;
@@ -37,12 +38,12 @@ import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
+import com.helger.pdflayout.base.EPLPlaceholder;
 
 /**
  * Creates the reference PDFs of <code>PLExternalLinkTest</code>, <code>PageLayoutPDFTest</code> and
  * <code>PageLayoutPDF820FeaturesTest</code> (ph-pdf-layout) with the script
- * <code>scripts/reference/misc.xml</code> and compares them pixel by pixel. <code>test1.pdf</code>
- * is not ported, as it uses a placeholder calculated by a Java callback.
+ * <code>scripts/reference/misc.xml</code> and compares them pixel by pixel.
  *
  * @author Philip Helger
  */
@@ -57,6 +58,24 @@ public final class PLScriptMiscReferenceTest
     final ICommonsMap <String, Object> aAllData = new CommonsHashMap <> (aData);
     aAllData.put ("test", sTest);
     PLScriptTestComparer.renderAndCompare (new PLScriptInterpreter ().createLayout (SCRIPT, aAllData), sTest + ".pdf");
+  }
+
+  @Test
+  public void testBasic () throws PDFCreationException
+  {
+    final PLScriptInterpreter aInterpreter = new PLScriptInterpreter ();
+    // Calculated from the page numbers while rendering
+    aInterpreter.setPreRenderContextCustomizer (aCtx -> {
+      final int nTotal = aCtx.getPlaceholderAsInt (EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (), -1);
+      aCtx.addPlaceholder ("${pages-1}", nTotal - 1);
+    });
+    final ICommonsMap <String, Object> aData = new CommonsHashMap <> ();
+    aData.put ("test", "test1");
+    aData.put ("col1", "Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text Spalte 1 mit Text ");
+    aData.put ("col2", "Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text Spalte 2 mit Text ");
+    aData.put ("t", "Zeile 2\nZeile 3\nTäst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort Täst Täst Täst Täst Täst Tästlangeswort ");
+    aData.put ("squareSize", Float.valueOf (PDRectangle.A4.getWidth ()));
+    PLScriptTestComparer.renderAndCompare (aInterpreter.createLayout (SCRIPT, aData), "test1.pdf");
   }
 
   @Test

@@ -603,10 +603,26 @@ for whatever context it is called in (elements, table rows, list items, ...).
 | Class | Purpose |
 |-------|---------|
 | `PLScript` | a parsed script; `PLScript.read (IReadableResource)`, `PLScript.parse (String)`, `PLScript.parse (IMicroDocument)` |
-| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock) and `createLayout (PLScript, Map <String, ?>)` |
+| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock, pre-render context customizer) and `createLayout (PLScript, Map <String, ?>)` |
 | `IPLScriptFunction` | custom function: `Object apply (IPLExpressionContext aCtx, List <Object> aArgs)`; the context provides the locale and the clock |
 | `IPLScriptResourceResolver` | resolves `<image src>` |
 | `PLScriptException` | all script errors, with the element path |
+
+Placeholders that are calculated from the page numbers are not evaluated by the script: the
+script passes them through, and the rendering engine replaces them in texts with
+`replace-placeholders="true"`. The values are added by a customizer that applies to all page sets
+and is called after the `<placeholder>` values of the page set were added:
+
+```java
+aInterpreter.setPreRenderContextCustomizer (aCtx -> {
+  final int nTotal = aCtx.getPlaceholderAsInt (EPLPlaceholder.TOTAL_PAGE_COUNT.getVariable (), -1);
+  aCtx.addPlaceholder ("${pages-1}", nTotal - 1);
+});
+```
+
+```xml
+<footer><text replace-placeholders="true">Page ${total-page-number}, ${pages-1} more pages follow</text></footer>
+```
 
 Fonts on the class path can be declared in the script with `<font-family>`. Other fonts, e.g.
 from files or with special settings, are registered as families from Java:
@@ -632,7 +648,6 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 
 * XSD for editor support and validation before evaluation.
 * PDF/A, associated files, tagged PDF structure roles.
-* Placeholders calculated from other placeholders (Java callbacks).
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
 * A compact non-XML syntax as a second front end on the same element model.
