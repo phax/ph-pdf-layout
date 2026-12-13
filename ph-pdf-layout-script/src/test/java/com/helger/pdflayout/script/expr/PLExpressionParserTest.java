@@ -195,6 +195,10 @@ public final class PLExpressionParserTest
     assertEquals ("7", _evalStr ("n"));
     // Nested
     assertEquals ("[[1, 2], [2, 4]]", _evalStr ("[[x * y for y in [1, 2]] for x in [1, 2]]"));
+    // Flatten and escape
+    assertEquals ("[1, 2, 3, x]", _evalStr ("flatten([[1, 2], [], 3, null, ['x']])"));
+    assertEquals ("[Apple, Pear, Plum]", _evalStr ("flatten([[l.name for x in [1]] for l in order.lines])"));
+    assertEquals ("a\\*b\\_c", _evalStr ("escapeMarkup('a*b_c')"));
     // List concatenation
     assertEquals ("[a, 1, 2]", _evalStr ("['a'] + [x for x in [1, 2]]"));
     assertEquals ("[1][2]", _evalStr ("'[1]' + [2]"));

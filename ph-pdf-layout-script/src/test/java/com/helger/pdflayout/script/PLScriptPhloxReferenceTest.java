@@ -18,6 +18,7 @@ package com.helger.pdflayout.script;
 
 import static org.junit.Assert.assertEquals;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -28,18 +29,25 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
+import com.helger.base.codec.base64.Base64;
+import com.helger.base.io.stream.StreamHelper;
 import com.helger.base.string.StringHelper;
 import com.helger.collection.commons.CommonsArrayList;
+import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.ICommonsList;
+import com.helger.collection.commons.ICommonsMap;
 import com.helger.io.resource.ClassPathResource;
 import com.helger.pdflayout.PDFCreationException;
+import com.helger.pdflayout.richtext.markup.IPLMarkupToken;
+import com.helger.pdflayout.richtext.markup.PLMarkupParser;
 import com.helger.pdflayout.script.expr.PLScriptValues;
 
 /**
- * Creates the PDF of the minimal example invoice of phlox (https://github.com/phax/phlox), the
- * visualiser of EN 16931 invoices, with the script <code>scripts/reference/phlox.xml</code> and
- * compares it pixel by pixel with the PDF created by phlox with its default template
- * (<code>phlox/minimal-invoice-en.pdf</code>, created with the same version of ph-pdf-layout).
+ * Creates the PDFs of the minimal and the full example invoice of phlox
+ * (https://github.com/phax/phlox), the visualiser of EN 16931 invoices, with the script
+ * <code>scripts/reference/phlox.xml</code> and compares them pixel by pixel with the PDFs created by
+ * phlox with its default template (<code>phlox/*-invoice-en.pdf</code>, created with the same
+ * version of ph-pdf-layout).
  *
  * @author Philip Helger
  */
@@ -62,7 +70,9 @@ public final class PLScriptPhloxReferenceTest
    * the longest content of the columns.
    *
    * @param aRows
-   *        The texts of the cells, row by row. May not be <code>null</code>.
+   *        The rich text markup of the cells, row by row. As in phlox, the length of a cell is the
+   *        length of its texts, and the words are taken from each text separately: a line break or
+   *        an emphasis ends a text. May not be <code>null</code>.
    * @param nHeaderRows
    *        The number of header rows at the beginning, which use a smaller font.
    * @param aCellPercent
@@ -92,11 +102,16 @@ public final class PLScriptPhloxReferenceTest
       {
         if (nCol >= nColumns)
           break;
-        final String sText = PLScriptValues.getAsString (aCell);
-        aWeights[nCol] = Math.max (aWeights[nCol], Math.min (sText.length (), 40));
+        int nLength = 0;
         int nWord = 0;
-        for (final String sWord : StringHelper.getExploded (' ', sText))
-          nWord = Math.max (nWord, sWord.length ());
+        for (final IPLMarkupToken aToken : new PLMarkupParser ().parse (PLScriptValues.getAsString (aCell)))
+          if (aToken instanceof final IPLMarkupToken.Text aText)
+          {
+            nLength += aText.getText ().length ();
+            for (final String sWord : StringHelper.getExploded (' ', aText.getText ()))
+              nWord = Math.max (nWord, sWord.length ());
+          }
+        aWeights[nCol] = Math.max (aWeights[nCol], Math.min (nLength, 40));
         final int nWordLength = nRow < nHeaderRows ? Math.round (nWord * fHeaderScale) : nWord;
         aLongestWords[nCol] = Math.max (aLongestWords[nCol], nWordLength);
         nCol++;
@@ -210,6 +225,290 @@ public final class PLScriptPhloxReferenceTest
                           Map.entry ("businessProcess", "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"));
   }
 
+  /**
+   * @return A map from alternating keys and values, ignoring the keys with a <code>null</code>
+   *         value.
+   */
+  @NonNull
+  private static Map <String, Object> _map (@NonNull final Object... aKeyValues)
+  {
+    final ICommonsMap <String, Object> ret = new CommonsHashMap <> ();
+    for (int i = 0; i < aKeyValues.length; i += 2)
+      if (aKeyValues[i + 1] != null)
+        ret.put ((String) aKeyValues[i], aKeyValues[i + 1]);
+    return ret;
+  }
+
+  @NonNull
+  private static BigDecimal _bd (@NonNull final String s)
+  {
+    return new BigDecimal (s);
+  }
+
+  @NonNull
+  private static Map <String, Object> _address (@NonNull final String sLine1, @NonNull final String sLine2)
+  {
+    return _map ("lines", List.of (sLine1, sLine2), "countryName", "Austria");
+  }
+
+  /**
+   * @return The full example invoice of EN 16931:2026 (<code>d25a-full-invoice-ubl.xml</code>), with
+   *         the names of the codes in English.
+   */
+  @NonNull
+  private static Map <String, Object> _createFullInvoice () throws IOException
+  {
+    // The EPC QR code phlox creates for the credit transfer, as data URL
+    final String sQRCode = "data:image/png;base64," +
+                           Base64.encodeBytes (StreamHelper.getAllBytes (new ClassPathResource ("images/phlox-epc-qrcode.png")));
+    final Map <String, Object> aLine = _map ("id",
+                                             "1",
+                                             "name",
+                                             "Widget",
+                                             "description",
+                                             "A round widget",
+                                             "sellerItemIdentifier",
+                                             "SELLER-ART-1",
+                                             "buyerItemIdentifier",
+                                             "BUYER-ART-1",
+                                             "standardIdentifier",
+                                             "0160:1234567890128",
+                                             "classification",
+                                             _map ("identifier", "TST:CLASS-1", "version", "TST:1.0"),
+                                             "originCountryName",
+                                             "Austria",
+                                             "attributes",
+                                             List.of (_map ("name", "Colour", "value", "Blue"),
+                                                      _map ("name", "Weight", "value", "2", "unit", "kg")),
+                                             "quantity",
+                                             _bd ("4"),
+                                             "unitName",
+                                             "one",
+                                             "price",
+                                             _bd ("25.00"),
+                                             "grossPrice",
+                                             _bd ("30.00"),
+                                             "priceDiscount",
+                                             _bd ("5.00"),
+                                             "baseQuantity",
+                                             _bd ("1"),
+                                             "baseQuantityUnitName",
+                                             "one",
+                                             "vatCategoryName",
+                                             "Standard rate",
+                                             "vatRate",
+                                             _bd ("20.00"),
+                                             "netAmount",
+                                             _bd ("100.00"),
+                                             "allowances",
+                                             List.of (_map ("reasonCodeName",
+                                                            "Discount",
+                                                            "reason",
+                                                            "Line discount",
+                                                            "baseAmount",
+                                                            _bd ("100.00"),
+                                                            "percentage",
+                                                            _bd ("10.00"),
+                                                            "amount",
+                                                            _bd ("10.00"))),
+                                             "charges",
+                                             List.of (_map ("reasonCodeName",
+                                                            "Freight service",
+                                                            "reason",
+                                                            "Line freight",
+                                                            "baseAmount",
+                                                            _bd ("100.00"),
+                                                            "amount",
+                                                            _bd ("10.00"))),
+                                             "note",
+                                             "Line one note",
+                                             "objectIdentifier",
+                                             "AVE:OBJ-1",
+                                             "period",
+                                             _map ("start", LocalDate.of (2026, 1, 1), "end", LocalDate.of (2026, 1, 31)),
+                                             "buyerAccountingReference",
+                                             "LINE-COST-CENTRE");
+    return _map ("number",
+                 "D25A-FULL-INV-1",
+                 "issueDate",
+                 LocalDate.of (2026, 1, 15),
+                 "dueDate",
+                 LocalDate.of (2026, 2, 14),
+                 "taxPointDate",
+                 LocalDate.of (2026, 1, 10),
+                 "currency",
+                 "EUR",
+                 "currencySymbol",
+                 "€",
+                 "vatCurrency",
+                 "USD",
+                 "vatCurrencySymbol",
+                 "$",
+                 "buyerReference",
+                 "BUYER-REF-4711 (ADE)",
+                 "typeCode",
+                 "380",
+                 "typeCodeName",
+                 "Commercial invoice",
+                 "seller",
+                 _map ("name",
+                       "Seller Ltd",
+                       "tradingName",
+                       "Seller Trading Name",
+                       "address",
+                       _address ("Main Street 1", "1010 Vienna"),
+                       "identifier",
+                       "0088:4035811234567",
+                       "vatIdentifier",
+                       "ATU12345678",
+                       "legalRegistrationIdentifier",
+                       "0198:FN123456x"),
+                 "buyer",
+                 _map ("name", "Buyer Ltd", "address", _address ("Buyer Street 2", "5020 Salzburg"), "vatIdentifier", "ATU87654321"),
+                 "delivery",
+                 _map ("name",
+                       "Delivery Site",
+                       "address",
+                       _address ("Delivery Road 7", "4020 Linz"),
+                       "locationIdentifier",
+                       "0088:4035811111111",
+                       "date",
+                       LocalDate.of (2026, 1, 12)),
+                 "payee",
+                 _map ("name",
+                       "Payee Ltd",
+                       "identifier",
+                       "0088:4035822222222",
+                       "legalRegistrationIdentifier",
+                       "0198:FN999999z"),
+                 "taxRepresentative",
+                 _map ("name", "Tax Rep GmbH", "address", _address ("Rep Street 3", "1020 Vienna"), "vatIdentifier", "ATU11111111"),
+                 "invoicingPeriod",
+                 _map ("start", LocalDate.of (2026, 1, 1), "end", LocalDate.of (2026, 1, 31)),
+                 "references",
+                 _map ("project",
+                       "PROJECT-7",
+                       "contract",
+                       "CONTRACT-42",
+                       "purchaseOrder",
+                       "PO-2026-0001",
+                       "salesOrder",
+                       "SO-2026-9",
+                       "receivingAdvice",
+                       "RECEIPT-4",
+                       "despatchAdvice",
+                       "DESPATCH-3",
+                       "tenderOrLot",
+                       "TENDER-5",
+                       "invoicedObject",
+                       "AVE:METER-9",
+                       "buyerAccounting",
+                       "COST-CENTRE-1",
+                       "precedingInvoices",
+                       List.of (_map ("reference", "PREV-INV-1", "issueDate", LocalDate.of (2025, 12, 15)),
+                                _map ("reference", "PREV-INV-2"))),
+                 "notes",
+                 List.of (_map ("subjectName", "General information", "text", "Header note")),
+                 "lines",
+                 List.of (aLine),
+                 "allowances",
+                 List.of (_map ("reason",
+                                "Volume discount",
+                                "reasonCodeName",
+                                "Discount",
+                                "baseAmount",
+                                _bd ("100.00"),
+                                "percentage",
+                                _bd ("5.00"),
+                                "amount",
+                                _bd ("5.00"),
+                                "vatCategoryName",
+                                "Standard rate",
+                                "vatRate",
+                                _bd ("20.00"))),
+                 "charges",
+                 List.of (_map ("reason",
+                                "Freight",
+                                "reasonCodeName",
+                                "Freight service",
+                                "baseAmount",
+                                _bd ("100.00"),
+                                "amount",
+                                _bd ("15.00"),
+                                "vatCategoryName",
+                                "Standard rate",
+                                "vatRate",
+                                _bd ("20.00"))),
+                 "vatBreakdown",
+                 List.of (_map ("categoryCode",
+                                "S",
+                                "categoryName",
+                                "Standard rate",
+                                "taxableAmount",
+                                _bd ("100.00"),
+                                "rate",
+                                _bd ("20.00"),
+                                "taxAmount",
+                                _bd ("20.00")),
+                          _map ("categoryCode",
+                                "AE",
+                                "categoryName",
+                                "VAT Reverse charge",
+                                "exemptionReasonCodeName",
+                                "Reverse charge",
+                                "exemptionReason",
+                                "Reverse charge",
+                                "taxableAmount",
+                                _bd ("50.00"),
+                                "rate",
+                                _bd ("0.00"),
+                                "taxAmount",
+                                _bd ("0.00"))),
+                 "totals",
+                 _map ("lineNet",
+                       _bd ("100.00"),
+                       "allowances",
+                       _bd ("5.00"),
+                       "charges",
+                       _bd ("15.00"),
+                       "withoutVat",
+                       _bd ("110.00"),
+                       "vat",
+                       _bd ("22.00"),
+                       "vatInAccountingCurrency",
+                       _bd ("24.20"),
+                       "withVat",
+                       _bd ("132.00"),
+                       "paid",
+                       _bd ("32.00"),
+                       "due",
+                       _bd ("100.00")),
+                 "payment",
+                 _map ("meansCodeName",
+                       "SEPA credit transfer",
+                       "meansText",
+                       "SEPA credit transfer",
+                       "remittanceInformation",
+                       "REMIT-1",
+                       "creditTransfers",
+                       List.of (_map ("accountName",
+                                      "Seller Account",
+                                      "accountIdentifier",
+                                      "AT611904300234573201",
+                                      "bic",
+                                      "GIBAATWWXXX")),
+                       "qrCode",
+                       sQRCode),
+                 "paymentTerms",
+                 List.of ("Net 30 days"),
+                 "supportingDocuments",
+                 List.of (_map ("reference", "DOC-916", "description", "Supporting document", "url", "https://example.org/doc")),
+                 "specificationId",
+                 "urn:cen.eu:en16931:2026",
+                 "businessProcess",
+                 "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0");
+  }
+
   @Test
   public void testColumnWidths ()
   {
@@ -222,6 +521,13 @@ public final class PLScriptPhloxReferenceTest
                                         Float.valueOf (100)));
     assertEquals ("48.340454% 51.659542%",
                   getPhloxColumnWidths (List.of (List.of ("Amount due", "€\u00a0120.00")), 0, Float.valueOf (42)));
+  }
+
+  @Test
+  public void testFullInvoice () throws PDFCreationException, IOException
+  {
+    PLScriptTestComparer.renderAndCompare (_createInterpreter ().createLayout (SCRIPT, Map.of ("invoice", _createFullInvoice ())),
+                                           "phlox/full-invoice-en.pdf");
   }
 
   @Test

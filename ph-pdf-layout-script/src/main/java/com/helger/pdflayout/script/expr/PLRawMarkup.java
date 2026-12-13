@@ -48,4 +48,46 @@ public final class PLRawMarkup
   {
     return m_sMarkup;
   }
+
+  /**
+   * Escape a value so that the rich text markup parser shows it literally.
+   *
+   * @param sValue
+   *        The value to escape. May not be <code>null</code>.
+   * @return The escaped value. Never <code>null</code>.
+   */
+  @NonNull
+  public static String escapeMarkup (@NonNull final String sValue)
+  {
+    final StringBuilder aSB = new StringBuilder (sValue.length () + 8);
+    final int nLen = sValue.length ();
+    for (int i = 0; i < nLen; ++i)
+    {
+      final char c = sValue.charAt (i);
+      switch (c)
+      {
+        case '\\':
+        case '*':
+        case '_':
+        case '`':
+        case '{':
+        case '}':
+          aSB.append ('\\').append (c);
+          break;
+        case '~':
+          // The strike through marker is "~~" and its escape is "\~~"
+          if (i + 1 < nLen && sValue.charAt (i + 1) == '~')
+          {
+            aSB.append ("\\~~");
+            i++;
+          }
+          else
+            aSB.append (c);
+          break;
+        default:
+          aSB.append (c);
+      }
+    }
+    return aSB.toString ();
+  }
 }

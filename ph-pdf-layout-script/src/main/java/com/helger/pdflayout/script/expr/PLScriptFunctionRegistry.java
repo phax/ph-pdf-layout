@@ -431,6 +431,17 @@ public class PLScriptFunctionRegistry
                                               .containsAny (x -> PLScriptValues.isEqual (x, aSearch)));
       return Boolean.valueOf (PLScriptValues.getAsString (aContainer).contains (PLScriptValues.getAsString (aSearch)));
     });
+    register ("flatten", (c, a) -> {
+      _checkArgCount ("flatten", a, 1, 1);
+      final ICommonsList <Object> ret = new CommonsArrayList <> ();
+      for (final Object aElement : PLScriptValues.getAsList (a.get (0)))
+        if (PLScriptValues.isList (aElement))
+          ret.addAll (PLScriptValues.getAsList (aElement));
+        else
+          if (aElement != null)
+            ret.add (aElement);
+      return ret;
+    });
     register ("keys", (c, a) -> {
       _checkArgCount ("keys", a, 1, 1);
       final Object aValue = a.get (0);
@@ -713,6 +724,10 @@ public class PLScriptFunctionRegistry
       if (nIndex < 0)
         throw new PLScriptException ("Function 'alpha' requires an index >= 0");
       return _getAlphaIndex (nIndex);
+    });
+    register ("escapeMarkup", (c, a) -> {
+      _checkArgCount ("escapeMarkup", a, 1, 1);
+      return PLRawMarkup.escapeMarkup (PLScriptValues.getAsString (a.get (0)));
     });
     register ("raw", (c, a) -> {
       _checkArgCount ("raw", a, 1, 1);

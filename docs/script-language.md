@@ -179,6 +179,7 @@ primary   := number | string | 'true' | 'false' | 'null'
 | `truncate(s, n)`, `truncate(s, n, suffix)` | `s` shortened to at most `n` characters including the suffix (default `…`) |
 | `join(list, sep)` | joins the string forms |
 | `contains(x, y)` | list contains element, map contains key, string contains substring |
+| `flatten(list)` | the elements of the lists in `list` in one list; other elements are kept, null is left out |
 | `keys(map)` | list of keys |
 | `entries(map)` | list of `{key, value}` maps |
 | `range(from, to)` | list of integers from `from` (inclusive) to `to` (exclusive) |
@@ -192,6 +193,7 @@ primary   := number | string | 'true' | 'false' | 'null'
 | `sqrt(x)` | square root |
 | `alpha(n)` | 0-based index as letters: `a` ... `z`, `aa`, ... |
 | `raw(s)` | marks a string as rich text markup, so it is not escaped (see `<richtext>`) |
+| `escapeMarkup(s)` | escapes the markup characters of `s`, to build markup from values: `raw('**' + escapeMarkup(name) + '**')` |
 
 The rounding `mode` is one of `half-up` (the default), `half-down`, `half-even` (banker's
 rounding), `up` (away from zero), `down` (towards zero), `ceiling` and `floor`, like
@@ -501,8 +503,10 @@ Notes:
   `lower-alpha` (`a.`), `upper-alpha` (`A.`) or `text` (the `marker` attribute of the list is used
   for every item). The size of the dots is the font size of the list. In all types except `bullet`
   and `circle`, an `<item>` may have its own `marker`, which replaces the marker of the type for this
-  item, e.g. `<item marker="[#{s.number}.)">`. `marker-width` defaults to `15`. Nested lists are
-  simply `<list>` inside `<item>`.
+  item, e.g. `<item marker="[#{s.number}.)">`. With `rich-marker="true"` the markers are rich text
+  in the font of the list instead of a `PLText`, so that they share the baseline with rich text
+  items (not for `bullet` and `circle`). `marker-width` defaults to `15`. Nested lists are simply
+  `<list>` inside `<item>`.
 * **Column spans.** ph-pdf-layout only supports `colspan` greater than 1 if all columns of the
   table use the same width type (all `*`, all percentages or all absolute).
 * **Table grid.** `grid` is one of the `EPLTableGridType` IDs: `none`, `full`, `full_no_border`,

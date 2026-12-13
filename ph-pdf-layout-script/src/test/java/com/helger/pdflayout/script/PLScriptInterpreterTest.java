@@ -46,6 +46,7 @@ import com.helger.pdflayout.PDFCreationException;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.base.IPLRenderableObject;
+import com.helger.pdflayout.element.list.PLBulletPointList;
 import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
@@ -321,7 +322,8 @@ public final class PLScriptInterpreterTest
   {
     final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<richtext font-weight='bold'>a *b*</richtext>" +
                                                                                                "<richtext font-style='italic'>a **b**</richtext>" +
-                                                                                               "<table widths='*'><row splittable='false'><cell>x</cell></row><row><cell>y</cell></row></table>")),
+                                                                                               "<table widths='*'><row splittable='false'><cell>x</cell></row><row><cell>y</cell></row></table>" +
+                                                                                               "<list type='decimal' rich-marker='true'><item>a</item><item marker='*'>b</item></list>")),
                                                                         null);
     final ICommonsList <? extends IPLRenderableObject <?>> aElements = aPDF.getAllPageSets ()
                                                                          .getFirstOrNull ()
@@ -334,6 +336,12 @@ public final class PLScriptInterpreterTest
     assertEquals (PreloadFont.REGULAR_ITALIC, aItalic.getAllRuns ().get (0).getFontSpec ().getPreloadFont ());
     assertEquals (PreloadFont.REGULAR_BOLD_ITALIC, aItalic.getAllRuns ().get (1).getFontSpec ().getPreloadFont ());
     final PLTable aTable = (PLTable) aElements.get (2);
+    // Rich text markers, escaped
+    final PLBulletPointList aList = (PLBulletPointList) aElements.get (3);
+    final PLRichText aMarker1 = (PLRichText) aList.getBulletPointCreator ().getBulletPointElement (0);
+    assertEquals ("1.", aMarker1.getAllRuns ().get (0).getText ());
+    final PLRichText aMarker2 = (PLRichText) aList.getBulletPointCreator ().getBulletPointElement (1);
+    assertEquals ("*", aMarker2.getAllRuns ().get (0).getText ());
     assertFalse (aTable.getRowAtIndex (0).isVertSplittable ());
     assertTrue (aTable.getRowAtIndex (1).isVertSplittable ());
   }
@@ -438,6 +446,7 @@ public final class PLScriptInterpreterTest
                   null,
                   "'title' is required",
                   null);
+    _assertError (_doc ("<list rich-marker='true'><item>a</item></list>"), null, "'rich-marker' is not allowed", null);
     _assertError ("<document " + NS + "><text>x</text></document>", null, "Only <pageset>", null);
     _assertError ("<document " + NS + " />", null, "no <pageset>", null);
 

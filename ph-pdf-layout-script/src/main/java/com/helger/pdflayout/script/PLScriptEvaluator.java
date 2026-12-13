@@ -412,37 +412,9 @@ final class PLScriptEvaluator
   @NonNull
   static String escapeMarkup (@NonNull final String sValue)
   {
-    final StringBuilder aSB = new StringBuilder (sValue.length () + 8);
-    final int nLen = sValue.length ();
-    for (int i = 0; i < nLen; ++i)
-    {
-      final char c = sValue.charAt (i);
-      switch (c)
-      {
-        case '\\':
-        case '*':
-        case '_':
-        case '`':
-        case '{':
-        case '}':
-          aSB.append ('\\').append (c);
-          break;
-        case '~':
-          // The strike through marker is "~~" and its escape is "\~~"
-          if (i + 1 < nLen && sValue.charAt (i + 1) == '~')
-          {
-            aSB.append ("\\~~");
-            i++;
-          }
-          else
-            aSB.append (c);
-          break;
-        default:
-          aSB.append (c);
-      }
-    }
-    return aSB.toString ();
+    return PLRawMarkup.escapeMarkup (sValue);
   }
+
 
   private static boolean _isTrimmable (@NonNull final CharSequence aText,
                                        @NonNull final BitSet aFromValue,
@@ -1344,26 +1316,45 @@ final class PLScriptEvaluator
       aItems.add (aItem != null ? aItem : new PLSpacerX ());
     });
 
+    final Boolean aRichMarker = aAttrs.getBoolean ("rich-marker");
+    final boolean bRichMarker = aRichMarker != null && aRichMarker.booleanValue ();
+    if (bRichMarker && bSymbol)
+      throw new PLScriptException ("The attribute 'rich-marker' is not allowed in a list of the type '" +
+                                   (nType == 0 ? "bullet" : "circle") +
+                                   "'");
     final IBulletPointCreator aCreator;
-    if (nType == 0)
-      aCreator = BulletPointCreatorSymbol.createFilledDot (aProps.getFontSize ());
+    if (bRichMarker)
+    {
+      // The markers are rich text like the items, so that both have the same baseline
+      final PLFontFamily aMarkerFamily = aProps.getRichTextFontFamily ();
+      aCreator = n -> {
+        final String sItemMarker = aItemMarkers.getAtIndex (n);
+        return PLRichText.createFromMarkup (escapeMarkup (sItemMarker != null ? sItemMarker : aFormatter.apply (n)),
+                                            aMarkerFamily,
+                                            aProps.getFontSize (),
+                                            aProps.getColor ());
+      };
+    }
     else
-      if (nType == 5)
-        aCreator = BulletPointCreatorSymbol.createEmptyDot (aProps.getFontSize ());
+      if (nType == 0)
+        aCreator = BulletPointCreatorSymbol.createFilledDot (aProps.getFontSize ());
       else
-        if (aItemMarkers.containsAny (Objects::nonNull))
-        {
-          // At least one item has its own marker
-          aCreator = new BulletPointCreatorNumeric (n -> {
-            final String sItemMarker = aItemMarkers.getAtIndex (n);
-            return sItemMarker != null ? sItemMarker : aFormatter.apply (n);
-          }, aProps.getFontSpec ());
-        }
+        if (nType == 5)
+          aCreator = BulletPointCreatorSymbol.createEmptyDot (aProps.getFontSize ());
         else
-          if (nType == 4)
-            aCreator = new BulletPointCreatorConstant (sMarker, aProps.getFontSpec ());
+          if (aItemMarkers.containsAny (Objects::nonNull))
+          {
+            // At least one item has its own marker
+            aCreator = new BulletPointCreatorNumeric (n -> {
+              final String sItemMarker = aItemMarkers.getAtIndex (n);
+              return sItemMarker != null ? sItemMarker : aFormatter.apply (n);
+            }, aProps.getFontSpec ());
+          }
           else
-            aCreator = new BulletPointCreatorNumeric (aFormatter, aProps.getFontSpec ());
+            if (nType == 4)
+              aCreator = new BulletPointCreatorConstant (sMarker, aProps.getFontSpec ());
+            else
+              aCreator = new BulletPointCreatorNumeric (aFormatter, aProps.getFontSpec ());
     final WidthSpec aMarkerWidth = aAttrs.getWidthSpec ("marker-width");
     final PLBulletPointList ret = new PLBulletPointList (aMarkerWidth != null ? aMarkerWidth : WidthSpec.abs (15),
                                                          aCreator);
