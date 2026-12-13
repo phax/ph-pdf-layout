@@ -19,7 +19,7 @@
 -->
 <!-- Port of PLPageSetTest: the variable "test" selects the test case, "header" and "footer" are the repeated
      header and footer texts, "placeholders" is the text with all placeholders and "lines" are 80 numbered lines -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
           leading-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 5 : null}"
           trailing-page-count="#{test eq 'placeholder-custom-leading-trailing' ? 10 : null}"
           total-page-count="#{test eq 'placeholder-custom-total' ? 20 : null}">

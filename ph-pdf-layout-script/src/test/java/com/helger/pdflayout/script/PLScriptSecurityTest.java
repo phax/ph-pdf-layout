@@ -50,7 +50,7 @@ import com.helger.pdflayout.script.expr.PLScriptValues;
  */
 public final class PLScriptSecurityTest
 {
-  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "' version='" + PLScript.VERSION_1_0 + "'";
 
   @NonNull
   private static String _doc (@NonNull final String sBody)

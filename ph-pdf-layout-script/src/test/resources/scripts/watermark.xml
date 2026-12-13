@@ -18,7 +18,7 @@
 
 -->
 <!-- Port of PLTextWatermarkFuncTest: the watermarks and the number of paragraphs come from the data -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0">
   <for-each var="w" in="watermarks">
     <watermark text="#{w.text}" font-weight="bold" font-size="#{w.size}" color="#{w.color}" opacity="#{w.opacity}"
                rotation="#{w.rotation}" position="#{w.position}" edge-distance="#{w.edge}" />

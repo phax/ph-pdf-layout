@@ -165,7 +165,7 @@ Markup syntax (Markdown / CommonMark style for bold, italic and line breaks; the
 | `{bg:#rrggbb}…{bg}` | fills a background rectangle behind the wrapped run (default `tight` extent — per-segment box that follows sub/superscript shifts) |
 | `{bg:tight:#rrggbb}…{bg}` | background with explicit `tight` extent — same as the default |
 | `{bg:line:#rrggbb}…{bg}` | background with `line` extent — uses the line's full slot so the highlight stays a single uniform rectangle across mixed sizes / sub-superscript, and is contiguous across wrapped lines |
-| `{link[uri]}…{link}` | wraps the inner text in an external hyperlink (default underline-decorated); `uri` must not contain `{` or `}` |
+| `{link[uri]}…{link}` | wraps the inner text in an external hyperlink (default underline-decorated); `uri` must not contain `{` or `}`, and its scheme must be allowed by `AbstractPLExternalLink.getAllowedURISchemes()` (default http, https, mailto, tel, ftp, ftps) |
 | `{link:none[uri]}…{link}` | hyperlink with no visual decoration |
 | `{link[#name]}…{link}` | internal link jumping to a named anchor declared elsewhere |
 | `{anchor:name}…{anchor}` | declares a named destination targetable by `#name` link URIs |
@@ -245,7 +245,7 @@ The rendered example PDFs are in [example-files/richtext](https://github.com/pha
 The optional sibling module **`ph-pdf-layout-script`** (prototype) describes documents in XML. A script is a template that is evaluated with structured input data into a `PageLayoutPDF`:
 
 ```xml
-<document xmlns="urn:com:helger:pdflayout:script:1.0" font-size="10">
+<document xmlns="urn:com:helger:pdflayout:script:1.0" version="1.0" font-size="10">
   <pageset size="A4" margin="20mm">
     <text font-size="18" font-weight="bold">Invoice #{invoice.number}</text>
     <table widths="* 25%" header-rows="1" grid="full">
@@ -302,6 +302,8 @@ v8.4.6 - work in progress
 * `PLConfig` now reads the version via `BuildVersionInfo` from ph-commons
 * `ph-pdf-layout-richtext`: `PLRichText` now draws its fill colour and border. So far they were ignored, while the space for border and padding was reserved
 * Added `PLTable.addAndReturnRow` with a factory for the row, e.g. for a subclass of `PLTableRow`
+* Added `AbstractPLExternalLink.checkURIScheme` with the URI scheme check of `setURI`
+* `ph-pdf-layout-richtext`: the targets of hyperlinks (`{link[...]}`, `PLHyperlinkAnnotation`) must use a URI scheme of `AbstractPLExternalLink.getAllowedURISchemes()`, like `PLExternalLink`. So far any target was written to the PDF, including `javascript:`, `file:` and relative URIs. Internal anchors (`#name`) are not affected
 * New optional module `ph-pdf-layout-script` (prototype): an XML based scripting language that combines layout templates with structured input data (values, lists and maps, nested to any depth) and evaluates them into a `PageLayoutPDF`. It offers loops, conditions, variables, recursive macros, named styles, inherited text properties, watermarks and locale based formatting of numbers, currencies, percentages, dates and times. See [docs/script-language.md](docs/script-language.md)
 
 v8.4.5 - 2026-11-27

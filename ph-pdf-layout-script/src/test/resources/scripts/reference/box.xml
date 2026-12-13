@@ -19,7 +19,7 @@
 -->
 <!-- Port of PLBoxTest and PLRoundedBoxFuncTest: the variable "test" selects the test case, "rounded" selects the
      rounded box variant, "horzAligns" and "vertAligns" are the IDs of EHorzAlignment and EVertAlignment -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
   <style id="red" border="1 red" />
   <!-- PLRoundedBoxFuncTest uses boxes with a border radius of 8 -->
   <style id="box" border-radius="#{rounded ? 8 : null}" />

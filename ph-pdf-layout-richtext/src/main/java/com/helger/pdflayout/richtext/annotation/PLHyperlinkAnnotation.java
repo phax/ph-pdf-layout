@@ -22,11 +22,13 @@ import com.helger.annotation.Nonempty;
 import com.helger.annotation.concurrent.Immutable;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.tostring.ToStringGenerator;
+import com.helger.pdflayout.element.link.AbstractPLExternalLink;
 
 /**
  * Hyperlink annotation for rich text. The URI may either be an absolute external URI (e.g.
  * {@code https://example.com}) or an internal anchor reference starting with {@code #} (e.g.
- * {@code #title1}).
+ * {@code #title1}). The scheme of an external URI must be in the allowlist of
+ * {@link AbstractPLExternalLink#getAllowedURISchemes()}, like for {@link AbstractPLExternalLink}.
  *
  * @author Philip Helger
  */
@@ -36,10 +38,21 @@ public final class PLHyperlinkAnnotation implements IPLRichTextAnnotation
   private final String m_sUri;
   private final EPLLinkStyle m_eLinkStyle;
 
+  /**
+   * @param sUri
+   *        The URI: an external URI or an internal anchor reference starting with <code>#</code>.
+   *        May neither be <code>null</code> nor empty.
+   * @param eLinkStyle
+   *        The link style. May not be <code>null</code>.
+   * @throws IllegalArgumentException
+   *         if the scheme of an external URI is not in the allowlist
+   */
   public PLHyperlinkAnnotation (@NonNull @Nonempty final String sUri, @NonNull final EPLLinkStyle eLinkStyle)
   {
     ValueEnforcer.notEmpty (sUri, "URI");
     ValueEnforcer.notNull (eLinkStyle, "LinkStyle");
+    if (!sUri.startsWith ("#"))
+      AbstractPLExternalLink.checkURIScheme (sUri);
     m_sUri = sUri;
     m_eLinkStyle = eLinkStyle;
   }

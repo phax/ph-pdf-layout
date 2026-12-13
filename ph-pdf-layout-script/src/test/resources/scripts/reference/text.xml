@@ -20,7 +20,7 @@
 <!-- Port of PLTextTest and PLRoundedTextFuncTest: the variable "test" selects the test case, "radius" is the
      border radius of all texts (null for PLTextTest), the texts come from the data. For the font
      tests, "entries" is a list of {font, text}, where "font" is a font family registered from Java -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
   <style id="red" border="1 red" />
   <style id="red-pink" extends="red" fill-color="pink" />
 

@@ -29,7 +29,7 @@ Design goals:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<document xmlns="urn:com:helger:pdflayout:script:1.0" title="Invoice #{invoice.number}" font-size="10">
+<document xmlns="urn:com:helger:pdflayout:script:1.0" version="1.0" title="Invoice #{invoice.number}" font-size="10">
   <style id="h1" font-weight="bold" font-size="18" color="#003366" margin-bottom="8" />
   <style id="th" font-weight="bold" fill-color="#e0e0e0" padding="3" />
   <style id="td" padding="3" />
@@ -67,8 +67,14 @@ aPDF.renderTo (new File ("invoice.pdf"));
 
 ## 2. Lexical rules
 
-* Namespace: `urn:com:helger:pdflayout:script:1.0`. Elements without a namespace are accepted as
-  well. Elements in any other namespace are an error.
+* Namespace: `urn:com:helger:pdflayout:script:1.0`. All elements must be in this namespace. The
+  number in the namespace is the major version: it changes only for incompatible changes of the
+  language.
+* Version: the required attribute `version` of `<document>` declares the version of the language
+  the script is written for, currently `1.0` (`PLScript.CURRENT_VERSION`). A fix that changes the
+  output of existing scripts only applies to scripts that declare the version introducing it, so
+  existing scripts keep their output. An unknown version is an error. The value is a literal, not
+  an expression.
 * All element and attribute names are lower case, words separated by `-`.
 * Unknown elements and unknown attributes on an element are errors (typo protection). Attributes
   that come from a style are not checked, because a style can be shared by different element types.
@@ -295,6 +301,7 @@ document
 
 | Attribute | Meaning |
 |-----------|---------|
+| `version` | required: the version of the language, currently `1.0` (see section 2) |
 | `locale` | locale for formatting numbers, dates and times (BCP 47 tag, e.g. `de-AT`); evaluated first |
 | `title`, `author`, `creator`, `subject`, `keywords`, `language` | document metadata |
 | `compress` | compress the PDF (boolean) |
@@ -489,7 +496,7 @@ most of a page empty. It cannot be combined with `splittable`.
 | `<cell>` | `PLTableCell` | `colspan` | one item or text |
 | `<list>` | `PLBulletPointList` | `type`, `marker`, `marker-width`, `splittable` | `<item>` |
 | `<item>` | list item | `marker` | one item or text |
-| `<image>` | `PLImage`, `PLStreamImage` | `src`, `width`, `height`, `encoding` | - |
+| `<image>` | `PLImage`, `PLStreamImage` | `src`, `width`, `height`, `fit`, `encoding` | - |
 | `<link>` | `PLExternalLink` | `href` | one item or text |
 | `<internal-link>` | `PLInternalLink` | `target` | one item or text |
 | `<anchor>` | `PLAnchor` | `name` | - |
@@ -550,6 +557,11 @@ Notes:
   and paths that leave the base directory (see section 11). A data URL can come from the input data, e.g.
   `src="#{customer.logo}"`. If only one of `width`
   and `height` is given, the aspect ratio is kept; without both, the image's pixel size is used.
+  With both, `fit` defines how the image fills the size: `fill` (default) stretches it to exactly
+  `width` x `height`, `contain` scales it to the largest size within `width` x `height` that keeps
+  the aspect ratio, and `scale-down` does the same but never enlarges it beyond its pixel size.
+  With `contain` and `scale-down` the image takes only its scaled size; to reserve the whole area,
+  e.g. for a logo frame, put it in a `<box>` with `width` and `min-height`.
   `encoding` defines how the image is embedded: `original` embeds the bytes of a JPEG file
   unchanged (`PLStreamImage`), `jpeg` decodes the image and encodes it again as JPEG, `lossless`
   embeds it without loss (keeps transparency). The default is `original` for JPEG files and

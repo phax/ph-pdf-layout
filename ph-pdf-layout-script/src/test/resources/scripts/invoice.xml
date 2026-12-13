@@ -17,7 +17,7 @@
     limitations under the License.
 
 -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0"
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0"
           title="Invoice #{invoice.number}" author="#{invoice.seller.name}" language="en" font-size="10">
   <style id="h1" font-weight="bold" font-size="18" color="#003366" margin-bottom="8" />
   <style id="small" font-size="8" color="dark-gray" />

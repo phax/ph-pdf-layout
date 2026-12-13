@@ -19,7 +19,7 @@
 -->
 <!-- Port of PLExternalLinkTest, PageLayoutPDFTest and PageLayoutPDF820FeaturesTest: the variable "test" selects
      the test case, the long texts come from the data -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text"
           title="#{test eq 'test-properties' ? title : test eq 'test-820-features' ? 'ph-pdf-layout 8.2.0 feature showcase' : null}"
           author="#{test eq 'test-properties' ? 'Weird author äöü' : test eq 'test-820-features' ? 'Philip Helger' : null}">
   <style id="link-box" border="1 black dash 2 3" fill-color="yellow" />

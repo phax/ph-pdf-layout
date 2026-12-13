@@ -16,11 +16,14 @@
  */
 package com.helger.pdflayout.script;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -29,8 +32,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+
+import javax.imageio.ImageIO;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -48,6 +54,7 @@ import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.IPLElement;
 import com.helger.pdflayout.base.IPLRenderableObject;
 import com.helger.pdflayout.element.box.PLBox;
+import com.helger.pdflayout.element.image.AbstractPLImage;
 import com.helger.pdflayout.element.list.PLBulletPointList;
 import com.helger.pdflayout.element.table.PLTable;
 import com.helger.pdflayout.element.text.PLText;
@@ -69,7 +76,7 @@ import com.helger.pdflayout.tagging.EPLStructureRole;
 public final class PLScriptInterpreterTest
 {
   private static final File TARGET_DIR = new File ("target/test-pdfs");
-  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "' version='" + PLScript.VERSION_1_0 + "'";
 
   @NonNull
   private static String _renderAndGetText (@NonNull final PLScript aScript,
@@ -595,6 +602,70 @@ public final class PLScriptInterpreterTest
     {
       // expected
     }
+  }
+
+  @Test
+  public void testVersion ()
+  {
+    final String sNS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+    assertEquals (PLScript.VERSION_1_0,
+                  PLScript.parse ("<document " + sNS + " version='1.0'><pageset /></document>").getVersion ());
+    for (final String [] aCase : new String [] [] { { "<document " + sNS + "><pageset /></document>",
+                                                      "The attribute 'version' of <document> is required" },
+                                                    { "<document " + sNS + " version='1.1'><pageset /></document>",
+                                                      "The version '1.1' is not supported" },
+                                                    { "<document " + sNS + " version='#{v}'><pageset /></document>",
+                                                      "is not supported" },
+                                                    { "<document version='1.0'><pageset /></document>",
+                                                      "must be in the namespace" },
+                                                    { "<document " + sNS + " version='1.0'><pageset xmlns='' /></document>",
+                                                      "must be in the namespace" },
+                                                    { "<document xmlns='urn:other' version='1.0'><pageset /></document>",
+                                                      "unsupported namespace" } })
+      try
+      {
+        new PLScriptInterpreter ().createLayout (PLScript.parse (aCase[0]), null);
+        fail (aCase[0]);
+      }
+      catch (final PLScriptException ex)
+      {
+        assertTrue (ex.getMessage (), ex.getDetailMessage ().contains (aCase[1]));
+      }
+  }
+
+  @NonNull
+  private static float [] _getImageSize (@NonNull final String sImageAttrs, @NonNull final String sDataURL)
+  {
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<image src='#{src}' " +
+                                                                                              sImageAttrs +
+                                                                                              " />")),
+                                                                        Map.of ("src", sDataURL));
+    final AbstractPLImage <?> aImage = (AbstractPLImage <?>) aPDF.getAllPageSets ().getFirstOrNull ().getAllElements ().get (0);
+    return new float [] { aImage.getImageWidth (), aImage.getImageHeight () };
+  }
+
+  @Test
+  public void testImageFit () throws Exception
+  {
+    // An image of 200 x 100 pixels
+    final ByteArrayOutputStream aBAOS = new ByteArrayOutputStream ();
+    ImageIO.write (new BufferedImage (200, 100, BufferedImage.TYPE_INT_RGB), "png", aBAOS);
+    final String sDataURL = "data:image/png;base64," + Base64.getEncoder ().encodeToString (aBAOS.toByteArray ());
+
+    // fill (default): the box size
+    assertArrayEquals (new float [] { 180, 69 }, _getImageSize ("width='180' height='69'", sDataURL), 0.001f);
+    assertArrayEquals (new float [] { 180, 69 }, _getImageSize ("width='180' height='69' fit='fill'", sDataURL), 0.001f);
+    // contain: limited by the height
+    assertArrayEquals (new float [] { 138, 69 }, _getImageSize ("width='180' height='69' fit='contain'", sDataURL), 0.001f);
+    // contain: limited by the width
+    assertArrayEquals (new float [] { 100, 50 }, _getImageSize ("width='100' height='69' fit='contain'", sDataURL), 0.001f);
+    // contain enlarges, scale-down does not
+    assertArrayEquals (new float [] { 400, 200 }, _getImageSize ("width='400' height='300' fit='contain'", sDataURL), 0.001f);
+    assertArrayEquals (new float [] { 200, 100 }, _getImageSize ("width='400' height='300' fit='scale-down'", sDataURL), 0.001f);
+    assertArrayEquals (new float [] { 138, 69 }, _getImageSize ("width='180' height='69' fit='scale-down'", sDataURL), 0.001f);
+
+    _assertError (_doc ("<image src='#{src}' width='100' fit='contain' />"), Map.of ("src", sDataURL), "requires both 'width' and 'height'", null);
+    _assertError (_doc ("<image src='#{src}' width='100' height='10' fit='cover' />"), Map.of ("src", sDataURL), "fit", null);
   }
 
   @Test

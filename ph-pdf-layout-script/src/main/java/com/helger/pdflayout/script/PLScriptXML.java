@@ -64,7 +64,13 @@ final class PLScriptXML
   static void checkNamespace (@NonNull final IMicroElement aElement)
   {
     final String sNamespaceURI = aElement.getNamespaceURI ();
-    if (sNamespaceURI != null && !sNamespaceURI.isEmpty () && !PLScript.NAMESPACE_URI.equals (sNamespaceURI))
+    if (sNamespaceURI == null || sNamespaceURI.isEmpty ())
+      throw new PLScriptException ("The element <" +
+                                   getLocalName (aElement) +
+                                   "> must be in the namespace '" +
+                                   PLScript.NAMESPACE_URI +
+                                   "'");
+    if (!PLScript.NAMESPACE_URI.equals (sNamespaceURI))
       throw new PLScriptException ("The element <" +
                                    getLocalName (aElement) +
                                    "> is in the unsupported namespace '" +

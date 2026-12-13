@@ -18,7 +18,7 @@
 
 -->
 <!-- Port of PLVBoxTest: the variable "test" selects the test case, the long texts come from the data -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
   <style id="red" border="1 red" />
 
   <!-- One vbox of testAutoHeightAdvanced; "star" is "none", "first", "last" or "both" -->

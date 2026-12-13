@@ -20,8 +20,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.BitSet;
 import java.util.Iterator;
@@ -54,7 +52,6 @@ import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
-import com.helger.collection.commons.ICommonsSet;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.AbstractPLBlockElement;
@@ -71,7 +68,6 @@ import com.helger.pdflayout.element.image.EPLImageType;
 import com.helger.pdflayout.element.image.PLImage;
 import com.helger.pdflayout.element.image.PLStreamImage;
 import com.helger.pdflayout.element.link.PLAnchor;
-import com.helger.pdflayout.element.link.AbstractPLExternalLink;
 import com.helger.pdflayout.element.link.PLExternalLink;
 import com.helger.pdflayout.element.link.PLInternalLink;
 import com.helger.pdflayout.element.list.BulletPointCreatorConstant;
@@ -91,7 +87,6 @@ import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.render.IPreRenderContextCustomizer;
 import com.helger.pdflayout.render.PLOutlineBuilder;
-import com.helger.pdflayout.richtext.annotation.PLHyperlinkAnnotation;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
@@ -979,38 +974,6 @@ final class PLScriptEvaluator
     return _alignInline (ret, aProps);
   }
 
-  /**
-   * Check the links of rich text runs against the URI schemes allowed for
-   * {@link AbstractPLExternalLink}, as the rich text does not check them itself.
-   */
-  private static void _checkLinks (@NonNull final Iterable <PLRichTextRun> aRuns)
-  {
-    final ICommonsSet <String> aAllowed = AbstractPLExternalLink.getAllowedURISchemes ();
-    if (aAllowed.isEmpty ())
-      return;
-    for (final PLRichTextRun aRun : aRuns)
-    {
-      final PLHyperlinkAnnotation aLink = aRun.getHyperlink ();
-      if (aLink != null && !aLink.isInternalAnchorReference ())
-      {
-        final String sScheme;
-        try
-        {
-          sScheme = new URI (aLink.getUri ()).getScheme ();
-        }
-        catch (final URISyntaxException ex)
-        {
-          throw new PLScriptException ("The link '" + aLink.getUri () + "' is no valid URI", ex);
-        }
-        if (sScheme == null || !aAllowed.contains (sScheme.toLowerCase (Locale.ROOT)))
-          throw new PLScriptException ("The URI scheme of the link '" +
-                                       aLink.getUri () +
-                                       "' is not in the allowlist " +
-                                       aAllowed);
-      }
-    }
-  }
-
   @NonNull
   private IPLRenderableObject <?> _createRichText (@NonNull final IMicroElement aElement,
                                                    @NonNull final PLScriptScope aScope,
@@ -1023,7 +986,6 @@ final class PLScriptEvaluator
                                                                          aProps.getColor ()).buildFromMarkup (_getTextContent (aElement,
                                                                                                                               aScope,
                                                                                                                               true));
-    _checkLinks (aRuns);
     final Float aKeepTogether = _getKeepTogether (aAttrs);
     final PLRichText ret = (aKeepTogether != null ? new PLScriptKeepTogether.RichText (aRuns, aKeepTogether.floatValue ())
                                                   : new PLRichText (aRuns)).setLineSpacing (aProps.getLineSpacing ())
@@ -1164,11 +1126,7 @@ final class PLScriptEvaluator
                                                                       aProps.getRichTextFontFamily (),
                                                                       aProps.getFontSize (),
                                                                       aProps.getColor ()))
-    {
-      if (aBlock instanceof final PLRichText aRichText)
-        _checkLinks (aRichText.getAllRuns ());
       ret.addRow (aBlock);
-    }
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
@@ -1659,12 +1617,29 @@ final class PLScriptEvaluator
 
     final Float aWidth = aAttrs.getLength ("width");
     final Float aHeight = aAttrs.getLength ("height");
+    final String sFit = aAttrs.getString ("fit");
+    // 0 = fill, 1 = contain, 2 = scale-down
+    final int nFit = sFit == null ? 0 : aAttrs.getChoice ("fit", sFit, "fill", "contain", "scale-down");
+    if (nFit != 0 && (aWidth == null || aHeight == null))
+      throw new PLScriptException ("The attribute 'fit=\"" + sFit + "\"' requires both 'width' and 'height'");
     final float fWidth;
     final float fHeight;
     if (aWidth != null && aHeight != null)
     {
-      fWidth = aWidth.floatValue ();
-      fHeight = aHeight.floatValue ();
+      if (nFit == 0)
+      {
+        fWidth = aWidth.floatValue ();
+        fHeight = aHeight.floatValue ();
+      }
+      else
+      {
+        // Keep the aspect ratio and fit into the box
+        float fScale = Math.min (aWidth.floatValue () / aImage.getWidth (), aHeight.floatValue () / aImage.getHeight ());
+        if (nFit == 2)
+          fScale = Math.min (fScale, 1f);
+        fWidth = aImage.getWidth () * fScale;
+        fHeight = aImage.getHeight () * fScale;
+      }
     }
     else
       if (aWidth != null)
@@ -2216,6 +2191,8 @@ final class PLScriptEvaluator
       if (aCompress != null)
         ret.setCompressPDF (aCompress.booleanValue ());
       final Boolean aTagged = aAttrs.getBoolean ("tagged");
+      // Already checked when parsing
+      aAttrs.getString ("version");
       if (aTagged != null)
         ret.setCreateTaggedPdf (aTagged.booleanValue ());
       final Integer aLeadingPageCount = aAttrs.getInt ("leading-page-count");

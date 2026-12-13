@@ -17,7 +17,7 @@
     limitations under the License.
 
 -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" title="Tree">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" title="Tree">
   <macro name="tree">
     <param name="nodes" />
     <param name="level" default="0" />

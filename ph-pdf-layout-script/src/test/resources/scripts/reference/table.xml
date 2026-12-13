@@ -18,7 +18,7 @@
 
 -->
 <!-- Port of PLTableTest: the variable "test" selects the test case, texts and grid types come from the data -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
   <style id="th" font-weight="bold" font-size="14" padding="2" />
   <style id="th-yellow" extends="th" fill-color="yellow" />
 

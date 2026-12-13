@@ -19,7 +19,7 @@
 -->
 <!-- Port of PLBulletPointListTest and PLImageTest: the variable "test" selects the test case, "imageSrc" is the
      image of the text-over-image test -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" compress="false">
   <choose>
     <when test="test eq 'plbulletpointlist/basic'">
       <pageset size="A4">

@@ -17,7 +17,7 @@
     limitations under the License.
 
 -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" title="text-align: align-to available vs. text" font-size="9">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" title="text-align: align-to available vs. text" font-size="9">
   <style id="sample" fill-color="#fff2b3" border="0.5 #c8a000" margin-bottom="4" padding="1 2" />
   <style id="label" font-size="7" color="gray" margin-top="6" />
 

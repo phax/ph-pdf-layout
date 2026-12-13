@@ -58,6 +58,15 @@ public final class PLScript
 {
   /** The XML namespace URI of the script language */
   public static final String NAMESPACE_URI = "urn:com:helger:pdflayout:script:1.0";
+  /** Version 1.0 of the script language */
+  public static final String VERSION_1_0 = "1.0";
+  /** The newest version of the script language that is supported */
+  public static final String CURRENT_VERSION = VERSION_1_0;
+  /**
+   * All supported versions of the namespace {@link #NAMESPACE_URI}. A behaviour change that would
+   * change the output of existing scripts is only applied to scripts that declare a newer version.
+   */
+  private static final ICommonsList <String> SUPPORTED_VERSIONS = new CommonsArrayList <> (VERSION_1_0);
 
   static final String ELEMENT_DOCUMENT = "document";
   static final String ELEMENT_STYLE = "style";
@@ -247,6 +256,7 @@ public final class PLScript
   private final ICommonsList <FontFamilyDecl> m_aFontFamilies;
   private final ICommonsOrderedMap <String, MacroParam> m_aParams;
   private final ICommonsOrderedMap <String, ScriptFunction> m_aFunctions;
+  private final String m_sVersion;
   private final Map <String, PLTemplate> m_aTemplateCache = new ConcurrentHashMap <> ();
   private final Map <String, IPLExpression> m_aExpressionCache = new ConcurrentHashMap <> ();
 
@@ -255,9 +265,11 @@ public final class PLScript
                     @NonNull final ICommonsMap <String, Macro> aMacros,
                     @NonNull final ICommonsList <FontFamilyDecl> aFontFamilies,
                     @NonNull final ICommonsOrderedMap <String, MacroParam> aParams,
-                    @NonNull final ICommonsOrderedMap <String, ScriptFunction> aFunctions)
+                    @NonNull final ICommonsOrderedMap <String, ScriptFunction> aFunctions,
+                    @NonNull final String sVersion)
   {
     m_aFunctions = aFunctions;
+    m_sVersion = sVersion;
     m_aRoot = aRoot;
     m_aStyles = aStyles;
     m_aMacros = aMacros;
@@ -287,6 +299,16 @@ public final class PLScript
   Macro getMacro (@NonNull final String sName)
   {
     return m_aMacros.get (sName);
+  }
+
+  /**
+   * @return The version of the script language declared in the <code>version</code> attribute of
+   *         <code>&lt;document&gt;</code>, e.g. {@link #VERSION_1_0}. Never <code>null</code>.
+   */
+  @NonNull
+  public String getVersion ()
+  {
+    return m_sVersion;
   }
 
   /**
@@ -611,6 +633,11 @@ public final class PLScript
     PLScriptXML.checkNamespace (aRoot);
     if (!ELEMENT_DOCUMENT.equals (PLScriptXML.getLocalName (aRoot)))
       throw new PLScriptException ("The root element must be <document> but is <" + PLScriptXML.getLocalName (aRoot) + ">");
+    final String sVersion = aRoot.getAttributeValue ("version");
+    if (sVersion == null)
+      throw new PLScriptException ("The attribute 'version' of <document> is required, e.g. version=\"" + CURRENT_VERSION + "\"");
+    if (!SUPPORTED_VERSIONS.contains (sVersion))
+      throw new PLScriptException ("The version '" + sVersion + "' is not supported; supported versions are " + SUPPORTED_VERSIONS);
 
     final ICommonsMap <String, IMicroElement> aStyleElements = new CommonsHashMap <> ();
     final ICommonsMap <String, Macro> aMacros = new CommonsHashMap <> ();
@@ -686,7 +713,7 @@ public final class PLScript
         throw ex.getWithElementPath (PLScriptXML.getPath (aStyleElements.get (sID)));
       }
 
-    return new PLScript (aRoot, aStyles, aMacros, aFontFamilies, aParams, aFunctions);
+    return new PLScript (aRoot, aStyles, aMacros, aFontFamilies, aParams, aFunctions, sVersion);
   }
 
   /**

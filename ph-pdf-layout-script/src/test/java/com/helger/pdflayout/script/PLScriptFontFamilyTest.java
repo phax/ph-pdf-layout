@@ -42,7 +42,7 @@ import com.helger.pdflayout.spec.PreloadFont;
  */
 public final class PLScriptFontFamilyTest
 {
-  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "'";
+  private static final String NS = "xmlns='" + PLScript.NAMESPACE_URI + "' version='" + PLScript.VERSION_1_0 + "'";
 
   @NonNull
   private static PreloadFont _getFontOfFirstText (@NonNull final String sXML)

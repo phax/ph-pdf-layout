@@ -146,6 +146,26 @@ public abstract class AbstractPLExternalLink <IMPLTYPE extends AbstractPLExterna
   public final IMPLTYPE setURI (@Nullable final String sURI)
   {
     internalCheckNotPrepared ();
+    checkURIScheme (sURI);
+    m_sURI = sURI;
+    return thisAsT ();
+  }
+
+  /**
+   * Check that the scheme of a URI is in the active allowlist returned by
+   * {@link #getAllowedURISchemes()}, unless the allowlist is empty. This is the check of
+   * {@link #setURI(String)}, also used for the links of other elements, e.g. the hyperlinks in rich
+   * text.
+   *
+   * @param sURI
+   *        The URI to check. May be <code>null</code>; <code>null</code> and empty URIs are not
+   *        checked.
+   * @throws IllegalArgumentException
+   *         if the URI is malformed or uses a scheme that is not in the allowlist.
+   * @since 8.4.6
+   */
+  public static void checkURIScheme (@Nullable final String sURI)
+  {
     if (StringHelper.isNotEmpty (sURI) && s_aAllowedURISchemes.isNotEmpty ())
     {
       final String sScheme;
@@ -167,8 +187,6 @@ public abstract class AbstractPLExternalLink <IMPLTYPE extends AbstractPLExterna
                                             sURI +
                                             "'");
     }
-    m_sURI = sURI;
-    return thisAsT ();
   }
 
   @Override

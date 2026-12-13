@@ -18,7 +18,7 @@
 
 -->
 <!-- Port of PLBorderFuncTest: the variable "test" selects the test case -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text">
   <!-- An element with the borders of the provided sides: "top", "right", "bottom", "left" or "all" -->
   <macro name="bordered-text">
     <param name="sides" />

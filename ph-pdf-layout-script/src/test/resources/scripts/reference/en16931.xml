@@ -32,7 +32,7 @@
   The function en16931ColumnWidths (registered from Java) calculates the column widths of a table from the markup of
   its cells.
 -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" locale="#{language}" font-size="10"
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" locale="#{language}" font-size="10"
           title="#{labels.invoice}: #{invoice.number}" author="#{invoice.seller.name}"
           subject="EN 16931:2026 #{labels.invoice}" keywords="EN 16931, #{labels.invoice}" language="#{language}">
   <!-- The language of the dates and numbers -->

@@ -20,7 +20,7 @@
 <!-- Port of the reference tests of ph-pdf-layout-richtext: the variable "test" selects the test case. The markup
      comes from the data and is inserted with raw(), so that it is interpreted. For the "texts" case, "items" is a list
      of {text, size, lineSpacing}, where size and lineSpacing are optional -->
-<document xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" font-family="times" font-size="11">
+<document version="1.0" xmlns="urn:com:helger:pdflayout:script:1.0" align-to="text" font-family="times" font-size="11">
   <choose>
     <when test="test eq 'texts'">
       <pageset orientation="#{orientation}" margin="#{default(margin, '40 60 40 60')}">
