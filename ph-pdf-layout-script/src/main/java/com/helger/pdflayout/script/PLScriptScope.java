@@ -17,6 +17,7 @@
 package com.helger.pdflayout.script;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Locale;
 
 import org.jspecify.annotations.NonNull;
@@ -49,14 +50,24 @@ final class PLScriptScope implements IPLExpressionContext
     private final ICommonsMap <String, IPLScriptFunction> m_aScriptFunctions = new CommonsHashMap <> ();
     private final Clock m_aClock;
     private Locale m_aLocale;
+    private final int m_nMaxStringLength;
+    private final int m_nMaxListSize;
+    private final Duration m_aMaxDuration;
+    private final long m_nStartNanos = System.nanoTime ();
 
     Environment (@NonNull final PLScriptFunctionRegistry aFunctions,
                  @NonNull final Locale aLocale,
-                 @NonNull final Clock aClock)
+                 @NonNull final Clock aClock,
+                 final int nMaxStringLength,
+                 final int nMaxListSize,
+                 @NonNull final Duration aMaxDuration)
     {
       m_aFunctions = aFunctions;
       m_aLocale = aLocale;
       m_aClock = aClock;
+      m_nMaxStringLength = nMaxStringLength;
+      m_nMaxListSize = nMaxListSize;
+      m_aMaxDuration = aMaxDuration;
     }
   }
 
@@ -75,9 +86,13 @@ final class PLScriptScope implements IPLExpressionContext
   @NonNull
   static PLScriptScope createRoot (@NonNull final PLScriptFunctionRegistry aFunctions,
                                    @NonNull final Locale aLocale,
-                                   @NonNull final Clock aClock)
+                                   @NonNull final Clock aClock,
+                                   final int nMaxStringLength,
+                                   final int nMaxListSize,
+                                   @NonNull final Duration aMaxDuration)
   {
-    return new PLScriptScope (null, new Environment (aFunctions, aLocale, aClock));
+    return new PLScriptScope (null,
+                              new Environment (aFunctions, aLocale, aClock, nMaxStringLength, nMaxListSize, aMaxDuration));
   }
 
   @NonNull
@@ -187,5 +202,21 @@ final class PLScriptScope implements IPLExpressionContext
   public Clock getClock ()
   {
     return m_aEnv.m_aClock;
+  }
+
+  public int getMaxStringLength ()
+  {
+    return m_aEnv.m_nMaxStringLength;
+  }
+
+  public int getMaxListSize ()
+  {
+    return m_aEnv.m_nMaxListSize;
+  }
+
+  public void checkDuration ()
+  {
+    if (System.nanoTime () - m_aEnv.m_nStartNanos > m_aEnv.m_aMaxDuration.toNanos ())
+      throw new PLScriptException ("Maximum evaluation duration of " + m_aEnv.m_aMaxDuration.toMillis () + " ms exceeded");
   }
 }

@@ -34,6 +34,7 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -227,6 +228,52 @@ public class PLScriptFunctionRegistry
   }
 
   @NonNull
+  /**
+   * A character sequence that checks the maximum duration of the evaluation while a regular
+   * expression reads it, as the matching can take very long for some expressions.
+   */
+  private static final class DurationCheckingCharSequence implements CharSequence
+  {
+    private final String m_sValue;
+    private final IPLExpressionContext m_aCtx;
+    private int m_nReads;
+
+    DurationCheckingCharSequence (@NonNull final String sValue, @NonNull final IPLExpressionContext aCtx)
+    {
+      m_sValue = sValue;
+      m_aCtx = aCtx;
+    }
+
+    public int length ()
+    {
+      return m_sValue.length ();
+    }
+
+    public char charAt (final int nIndex)
+    {
+      if ((++m_nReads & 0xfff) == 0)
+        m_aCtx.checkDuration ();
+      return m_sValue.charAt (nIndex);
+    }
+
+    public CharSequence subSequence (final int nStart, final int nEnd)
+    {
+      return m_sValue.subSequence (nStart, nEnd);
+    }
+
+    @Override
+    public String toString ()
+    {
+      return m_sValue;
+    }
+  }
+
+  @NonNull
+  private static PLScriptException _getRegexTooComplex (@NonNull final String sFunction, @NonNull final StackOverflowError ex)
+  {
+    return new PLScriptException ("Function '" + sFunction + "': the value is too long for the regular expression", ex);
+  }
+
   private static Pattern _getRegex (@NonNull final String sFunction, @NonNull final String sRegex)
   {
     try
@@ -240,7 +287,9 @@ public class PLScriptFunctionRegistry
   }
 
   @NonNull
-  private static String _pad (@NonNull final List <Object> aArgs, final boolean bLeft)
+  private static String _pad (@NonNull final IPLExpressionContext aCtx,
+                              @NonNull final List <Object> aArgs,
+                              final boolean bLeft)
   {
     final String sName = bLeft ? "padLeft" : "padRight";
     _checkArgCount (sName, aArgs, 2, 3);
@@ -251,6 +300,7 @@ public class PLScriptFunctionRegistry
       throw new PLScriptException ("Function '" + sName + "' requires a single padding character");
     if (sValue.length () >= nLength)
       return sValue;
+    PLScriptValues.checkStringLength (aCtx, nLength);
     final String sPadding = sPad.repeat (nLength - sValue.length ());
     return bLeft ? sPadding + sValue : sValue + sPadding;
   }
@@ -343,14 +393,38 @@ public class PLScriptFunctionRegistry
       final String sSearch = PLScriptValues.getAsString (a.get (1));
       if (sSearch.isEmpty ())
         throw new PLScriptException ("Function 'replace' requires a non-empty search text");
-      return PLScriptValues.getAsString (a.get (0)).replace (sSearch, PLScriptValues.getAsString (a.get (2)));
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      final String sReplacement = PLScriptValues.getAsString (a.get (2));
+      if (sReplacement.length () > sSearch.length ())
+      {
+        // Check the length of the result before it is created
+        long nCount = 0;
+        for (int nIndex = sValue.indexOf (sSearch); nIndex >= 0; nIndex = sValue.indexOf (sSearch, nIndex + sSearch.length ()))
+          nCount++;
+        PLScriptValues.checkStringLength (c, sValue.length () + nCount * (sReplacement.length () - sSearch.length ()));
+      }
+      return sValue.replace (sSearch, sReplacement);
     });
     register ("replaceRegex", (c, a) -> {
       _checkArgCount ("replaceRegex", a, 3, 3);
       final Pattern aPattern = _getRegex ("replaceRegex", PLScriptValues.getAsString (a.get (1)));
+      final String sReplacement = PLScriptValues.getAsString (a.get (2));
       try
       {
-        return aPattern.matcher (PLScriptValues.getAsString (a.get (0))).replaceAll (PLScriptValues.getAsString (a.get (2)));
+        final Matcher aMatcher = aPattern.matcher (new DurationCheckingCharSequence (PLScriptValues.getAsString (a.get (0)), c));
+        final StringBuilder aSB = new StringBuilder ();
+        while (aMatcher.find ())
+        {
+          aMatcher.appendReplacement (aSB, sReplacement);
+          PLScriptValues.checkStringLength (c, aSB.length ());
+        }
+        aMatcher.appendTail (aSB);
+        PLScriptValues.checkStringLength (c, aSB.length ());
+        return aSB.toString ();
+      }
+      catch (final StackOverflowError ex)
+      {
+        throw _getRegexTooComplex ("replaceRegex", ex);
       }
       catch (final IllegalArgumentException | IndexOutOfBoundsException ex)
       {
@@ -362,8 +436,16 @@ public class PLScriptFunctionRegistry
     });
     register ("matches", (c, a) -> {
       _checkArgCount ("matches", a, 2, 2);
-      return Boolean.valueOf (_getRegex ("matches", PLScriptValues.getAsString (a.get (1))).matcher (PLScriptValues.getAsString (a.get (0)))
-                                                                                       .matches ());
+      final Pattern aPattern = _getRegex ("matches", PLScriptValues.getAsString (a.get (1)));
+      try
+      {
+        return Boolean.valueOf (aPattern.matcher (new DurationCheckingCharSequence (PLScriptValues.getAsString (a.get (0)), c))
+                                        .matches ());
+      }
+      catch (final StackOverflowError ex)
+      {
+        throw _getRegexTooComplex ("matches", ex);
+      }
     });
     register ("split", (c, a) -> {
       _checkArgCount ("split", a, 2, 2);
@@ -385,8 +467,8 @@ public class PLScriptFunctionRegistry
       }
       return ret;
     });
-    register ("padLeft", (c, a) -> _pad (a, true));
-    register ("padRight", (c, a) -> _pad (a, false));
+    register ("padLeft", (c, a) -> _pad (c, a, true));
+    register ("padRight", (c, a) -> _pad (c, a, false));
     register ("truncate", (c, a) -> {
       _checkArgCount ("truncate", a, 2, 3);
       final String sValue = PLScriptValues.getAsString (a.get (0));
@@ -408,6 +490,7 @@ public class PLScriptFunctionRegistry
       if (nCount < 0)
         throw new PLScriptException ("Function 'repeat' requires a count >= 0");
       final String sValue = PLScriptValues.getAsString (a.get (0));
+      PLScriptValues.checkStringLength (c, (long) sValue.length () * nCount);
       final StringBuilder aSB = new StringBuilder (sValue.length () * nCount);
       for (int i = 0; i < nCount; ++i)
         aSB.append (sValue);
@@ -416,7 +499,11 @@ public class PLScriptFunctionRegistry
     register ("concat", (c, a) -> {
       final StringBuilder aSB = new StringBuilder ();
       for (final Object aValue : a)
-        aSB.append (PLScriptValues.getAsString (aValue));
+      {
+        final String sValue = PLScriptValues.getAsString (aValue);
+        PLScriptValues.checkStringLength (c, (long) aSB.length () + sValue.length ());
+        aSB.append (sValue);
+      }
       return aSB.toString ();
     });
     register ("join", (c, a) -> {
@@ -425,9 +512,11 @@ public class PLScriptFunctionRegistry
       final StringBuilder aSB = new StringBuilder ();
       for (final Object aValue : PLScriptValues.getAsList (a.get (0)))
       {
+        final String sValue = PLScriptValues.getAsString (aValue);
+        PLScriptValues.checkStringLength (c, (long) aSB.length () + sSep.length () + sValue.length ());
         if (aSB.length () > 0)
           aSB.append (sSep);
-        aSB.append (PLScriptValues.getAsString (aValue));
+        aSB.append (sValue);
       }
       return aSB.toString ();
     });
@@ -449,7 +538,11 @@ public class PLScriptFunctionRegistry
       final ICommonsList <Object> ret = new CommonsArrayList <> ();
       for (final Object aElement : PLScriptValues.getAsList (a.get (0)))
         if (PLScriptValues.isList (aElement))
-          ret.addAll (PLScriptValues.getAsList (aElement));
+        {
+          final ICommonsList <Object> aList = PLScriptValues.getAsList (aElement);
+          PLScriptValues.checkListSize (c, (long) ret.size () + aList.size ());
+          ret.addAll (aList);
+        }
         else
           if (aElement != null)
             ret.add (aElement);
@@ -477,6 +570,7 @@ public class PLScriptFunctionRegistry
       _checkArgCount ("range", a, 2, 2);
       final int nFrom = _getAsInt (a.get (0));
       final int nTo = _getAsInt (a.get (1));
+      PLScriptValues.checkListSize (c, (long) nTo - nFrom);
       final ICommonsList <Object> ret = new CommonsArrayList <> ();
       for (int i = nFrom; i < nTo; ++i)
         ret.add (BigDecimal.valueOf (i));
@@ -499,6 +593,11 @@ public class PLScriptFunctionRegistry
       if (a.get (0) == null)
         return null;
       final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      if (Math.abs ((long) nScale) > PLScriptValues.MAX_NUMBER_DIGITS)
+        throw new PLScriptException ("The scale must be between -" +
+                                     PLScriptValues.MAX_NUMBER_DIGITS +
+                                     " and " +
+                                     PLScriptValues.MAX_NUMBER_DIGITS);
       return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, getRoundingMode (_getOptString (a, 2)));
     });
     register ("roundTo", (c, a) -> {
@@ -519,6 +618,11 @@ public class PLScriptFunctionRegistry
       if (a.get (0) == null)
         return null;
       final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      if (Math.abs ((long) nScale) > PLScriptValues.MAX_NUMBER_DIGITS)
+        throw new PLScriptException ("The scale must be between -" +
+                                     PLScriptValues.MAX_NUMBER_DIGITS +
+                                     " and " +
+                                     PLScriptValues.MAX_NUMBER_DIGITS);
       return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, RoundingMode.FLOOR);
     });
     register ("ceil", (c, a) -> {
@@ -526,6 +630,11 @@ public class PLScriptFunctionRegistry
       if (a.get (0) == null)
         return null;
       final int nScale = a.size () > 1 && a.get (1) != null ? _getAsInt (a.get (1)) : 0;
+      if (Math.abs ((long) nScale) > PLScriptValues.MAX_NUMBER_DIGITS)
+        throw new PLScriptException ("The scale must be between -" +
+                                     PLScriptValues.MAX_NUMBER_DIGITS +
+                                     " and " +
+                                     PLScriptValues.MAX_NUMBER_DIGITS);
       return PLScriptValues.getAsBigDecimal (a.get (0)).setScale (nScale, RoundingMode.CEILING);
     });
     register ("abs", (c, a) -> {

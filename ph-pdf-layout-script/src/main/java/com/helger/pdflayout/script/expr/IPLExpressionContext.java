@@ -29,6 +29,11 @@ import org.jspecify.annotations.Nullable;
  */
 public interface IPLExpressionContext
 {
+  /** The default maximum length of a string created by an expression */
+  int DEFAULT_MAX_STRING_LENGTH = 10_000_000;
+  /** The default maximum size of a list created by an expression */
+  int DEFAULT_MAX_LIST_SIZE = 1_000_000;
+
   /**
    * @param sName
    *        Variable name. May not be <code>null</code>.
@@ -68,4 +73,30 @@ public interface IPLExpressionContext
    */
   @NonNull
   Clock getClock ();
+
+  /**
+   * @return The maximum length of a string created by an expression or function.
+   */
+  default int getMaxStringLength ()
+  {
+    return DEFAULT_MAX_STRING_LENGTH;
+  }
+
+  /**
+   * @return The maximum size of a list created by an expression or function.
+   */
+  default int getMaxListSize ()
+  {
+    return DEFAULT_MAX_LIST_SIZE;
+  }
+
+  /**
+   * Check that the maximum duration of the evaluation is not exceeded. Called by long running
+   * operations.
+   *
+   * @throws com.helger.pdflayout.script.PLScriptException
+   *         if the maximum duration is exceeded
+   */
+  default void checkDuration ()
+  {}
 }

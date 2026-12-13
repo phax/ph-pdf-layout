@@ -20,8 +20,11 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.BitSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +35,8 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.jspecify.annotations.NonNull;
@@ -49,6 +54,7 @@ import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
+import com.helger.collection.commons.ICommonsSet;
 import com.helger.io.resource.IReadableResource;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.base.AbstractPLBlockElement;
@@ -65,6 +71,7 @@ import com.helger.pdflayout.element.image.EPLImageType;
 import com.helger.pdflayout.element.image.PLImage;
 import com.helger.pdflayout.element.image.PLStreamImage;
 import com.helger.pdflayout.element.link.PLAnchor;
+import com.helger.pdflayout.element.link.AbstractPLExternalLink;
 import com.helger.pdflayout.element.link.PLExternalLink;
 import com.helger.pdflayout.element.link.PLInternalLink;
 import com.helger.pdflayout.element.list.BulletPointCreatorConstant;
@@ -84,6 +91,7 @@ import com.helger.pdflayout.element.text.PLText;
 import com.helger.pdflayout.element.vbox.PLVBox;
 import com.helger.pdflayout.render.IPreRenderContextCustomizer;
 import com.helger.pdflayout.render.PLOutlineBuilder;
+import com.helger.pdflayout.richtext.annotation.PLHyperlinkAnnotation;
 import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.richtext.element.PLRichTextBlocks;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
@@ -120,6 +128,11 @@ final class PLScriptEvaluator
 {
   /** Maximum nesting depth of macro calls */
   static final int MAX_MACRO_DEPTH = 64;
+  /**
+   * The maximum nesting depth of the evaluation, including the content of macros. Deeper nesting is
+   * rejected, as the layout could exhaust the stack.
+   */
+  static final int MAX_EVALUATION_DEPTH = 200;
 
   /** The font family used if no font of a <code>&lt;font-family&gt;</code> declaration is available */
   static final String FALLBACK_FONT_FAMILY = PLScriptTextProps.DEFAULT_FONT_FAMILY;
@@ -163,6 +176,8 @@ final class PLScriptEvaluator
   private PLScriptScope m_aGlobalScope;
   private int m_nMacroDepth;
   private int m_nFunctionDepth;
+  private int m_nEvaluationDepth;
+  private int m_nElementCount;
   /** The start (System.nanoTime) of the outermost running script function call */
   private long m_nFunctionCallStart;
   /** The duration of all finished outermost script function calls in nanoseconds */
@@ -629,12 +644,36 @@ final class PLScriptEvaluator
                               @NonNull final IContentSink aSink,
                               final boolean bParamsAllowed)
   {
+    if (m_nEvaluationDepth >= MAX_EVALUATION_DEPTH)
+      throw PLScriptException.createForElement ("The evaluation is nested too deeply (more than " +
+                                                MAX_EVALUATION_DEPTH +
+                                                " levels, including macros)",
+                                                PLScriptXML.getPath (aParent),
+                                                null);
+    m_nEvaluationDepth++;
+    try
+    {
+      _evalChildrenUnchecked (aParent, aScope, aProps, aSink, bParamsAllowed);
+    }
+    finally
+    {
+      m_nEvaluationDepth--;
+    }
+  }
+
+  private void _evalChildrenUnchecked (@NonNull final IMicroElement aParent,
+                                       @NonNull final PLScriptScope aScope,
+                                       @NonNull final PLScriptTextProps aProps,
+                                       @NonNull final IContentSink aSink,
+                                       final boolean bParamsAllowed)
+  {
     for (final IMicroNode aNode : PLScriptXML.getAllChildren (aParent))
     {
       if (aNode instanceof final IMicroElement aElement)
       {
         try
         {
+          aScope.checkDuration ();
           PLScriptXML.checkNamespace (aElement);
           final String sName = PLScriptXML.getLocalName (aElement);
           switch (sName)
@@ -665,6 +704,8 @@ final class PLScriptEvaluator
                 throw new PLScriptException ("<param> is only allowed directly inside <macro> or <document>");
               break;
             default:
+              if (++m_nElementCount > m_aInterpreter.getMaxElementCount ())
+                throw new PLScriptException ("Maximum number of " + m_aInterpreter.getMaxElementCount () + " elements exceeded");
               aSink.accept (aElement, aScope, aProps);
               break;
           }
@@ -938,6 +979,38 @@ final class PLScriptEvaluator
     return _alignInline (ret, aProps);
   }
 
+  /**
+   * Check the links of rich text runs against the URI schemes allowed for
+   * {@link AbstractPLExternalLink}, as the rich text does not check them itself.
+   */
+  private static void _checkLinks (@NonNull final Iterable <PLRichTextRun> aRuns)
+  {
+    final ICommonsSet <String> aAllowed = AbstractPLExternalLink.getAllowedURISchemes ();
+    if (aAllowed.isEmpty ())
+      return;
+    for (final PLRichTextRun aRun : aRuns)
+    {
+      final PLHyperlinkAnnotation aLink = aRun.getHyperlink ();
+      if (aLink != null && !aLink.isInternalAnchorReference ())
+      {
+        final String sScheme;
+        try
+        {
+          sScheme = new URI (aLink.getUri ()).getScheme ();
+        }
+        catch (final URISyntaxException ex)
+        {
+          throw new PLScriptException ("The link '" + aLink.getUri () + "' is no valid URI", ex);
+        }
+        if (sScheme == null || !aAllowed.contains (sScheme.toLowerCase (Locale.ROOT)))
+          throw new PLScriptException ("The URI scheme of the link '" +
+                                       aLink.getUri () +
+                                       "' is not in the allowlist " +
+                                       aAllowed);
+      }
+    }
+  }
+
   @NonNull
   private IPLRenderableObject <?> _createRichText (@NonNull final IMicroElement aElement,
                                                    @NonNull final PLScriptScope aScope,
@@ -950,6 +1023,7 @@ final class PLScriptEvaluator
                                                                          aProps.getColor ()).buildFromMarkup (_getTextContent (aElement,
                                                                                                                               aScope,
                                                                                                                               true));
+    _checkLinks (aRuns);
     final Float aKeepTogether = _getKeepTogether (aAttrs);
     final PLRichText ret = (aKeepTogether != null ? new PLScriptKeepTogether.RichText (aRuns, aKeepTogether.floatValue ())
                                                   : new PLRichText (aRuns)).setLineSpacing (aProps.getLineSpacing ())
@@ -1090,7 +1164,11 @@ final class PLScriptEvaluator
                                                                       aProps.getRichTextFontFamily (),
                                                                       aProps.getFontSize (),
                                                                       aProps.getColor ()))
+    {
+      if (aBlock instanceof final PLRichText aRichText)
+        _checkLinks (aRichText.getAllRuns ());
       ret.addRow (aBlock);
+    }
     final Boolean aSplittable = aAttrs.getBoolean ("splittable");
     if (aSplittable != null)
       ret.setVertSplittable (aSplittable.booleanValue ());
@@ -1473,6 +1551,55 @@ final class PLScriptEvaluator
     return aImage;
   }
 
+  /**
+   * Decode an image. The size is checked before the pixels are decoded.
+   *
+   * @param aBytes
+   *        The bytes of the image file.
+   * @param sResourceError
+   *        The message for all errors of a resolved image, <code>null</code> for data URLs.
+   * @param sSrcDisplay
+   *        The source of the image for messages.
+   */
+  @NonNull
+  private BufferedImage _readImage (final byte @NonNull [] aBytes,
+                                    @Nullable final String sResourceError,
+                                    @NonNull final String sSrcDisplay)
+  {
+    try (final ImageInputStream aIIS = ImageIO.createImageInputStream (new NonBlockingByteArrayInputStream (aBytes)))
+    {
+      final Iterator <ImageReader> aReaders = aIIS == null ? null : ImageIO.getImageReaders (aIIS);
+      if (aReaders == null || !aReaders.hasNext ())
+        throw new PLScriptException (sResourceError != null ? sResourceError
+                                                            : "The image format of '" + sSrcDisplay + "' is not supported");
+      final ImageReader aReader = aReaders.next ();
+      try
+      {
+        aReader.setInput (aIIS, true, true);
+        final long nPixels = (long) aReader.getWidth (0) * aReader.getHeight (0);
+        if (nPixels > m_aInterpreter.getMaxImagePixels ())
+          throw new PLScriptException ("The image '" +
+                                       sSrcDisplay +
+                                       "' has " +
+                                       nPixels +
+                                       " pixels, more than the maximum of " +
+                                       m_aInterpreter.getMaxImagePixels ());
+        return aReader.read (0);
+      }
+      finally
+      {
+        aReader.dispose ();
+      }
+    }
+    catch (final IOException | RuntimeException ex)
+    {
+      if (ex instanceof final PLScriptException aPLEx)
+        throw aPLEx;
+      throw new PLScriptException (sResourceError != null ? sResourceError : "Failed to read the image '" + sSrcDisplay + "'",
+                                   ex);
+    }
+  }
+
   @NonNull
   private AbstractPLImage <?> _createImage (@NonNull final IMicroElement aElement,
                                            @NonNull final PLScriptScope aScope,
@@ -1484,38 +1611,39 @@ final class PLScriptEvaluator
     final byte [] aBytes;
     final boolean bDataURL = PLScriptDataURL.isDataURL (sSrc);
     final String sSrcDisplay = bDataURL ? PLScriptDataURL.getShortened (sSrc) : sSrc;
+    final long nMaxSize = m_aInterpreter.getMaxResourceSize ();
+    // The same message for all problems of resolved images, so that it does not reveal whether a
+    // file exists
+    final String sResourceError = "The image '" + sSrc + "' was not found or is no supported image";
     if (bDataURL)
     {
-      // The image is contained in the script or the data
+      // The image is contained in the script or the data. Base64 needs 4 characters for 3 bytes.
+      if (sSrc.length () / 4L * 3L > nMaxSize)
+        throw new PLScriptException ("The image '" + sSrcDisplay + "' is larger than the maximum of " + nMaxSize + " bytes");
       aBytes = PLScriptDataURL.getDecodedContent (sSrc);
+      if (aBytes.length > nMaxSize)
+        throw new PLScriptException ("The image '" + sSrcDisplay + "' is larger than the maximum of " + nMaxSize + " bytes");
     }
     else
     {
       final IReadableResource aRes = m_aInterpreter.getResourceResolver ().getResource (sSrc);
       if (aRes == null || !aRes.exists ())
-        throw new PLScriptException ("The image '" + sSrc + "' was not found");
+        throw new PLScriptException (sResourceError);
       try (final InputStream aIS = aRes.getInputStream ())
       {
         if (aIS == null)
-          throw new PLScriptException ("The image '" + sSrc + "' cannot be opened");
-        aBytes = aIS.readAllBytes ();
+          throw new PLScriptException (sResourceError);
+        // Read at most one byte more than allowed
+        aBytes = aIS.readNBytes ((int) Math.min (nMaxSize + 1, Integer.MAX_VALUE - 8));
       }
       catch (final IOException ex)
       {
-        throw new PLScriptException ("Failed to read the image '" + sSrc + "'", ex);
+        throw new PLScriptException (sResourceError, ex);
       }
+      if (aBytes.length > nMaxSize)
+        throw new PLScriptException ("The image '" + sSrc + "' is larger than the maximum of " + nMaxSize + " bytes");
     }
-    final BufferedImage aImage;
-    try
-    {
-      aImage = ImageIO.read (new NonBlockingByteArrayInputStream (aBytes));
-    }
-    catch (final IOException ex)
-    {
-      throw new PLScriptException ("Failed to read the image '" + sSrcDisplay + "'", ex);
-    }
-    if (aImage == null)
-      throw new PLScriptException ("The image format of '" + sSrcDisplay + "' is not supported");
+    final BufferedImage aImage = _readImage (aBytes, bDataURL ? null : sResourceError, sSrcDisplay);
 
     final boolean bJpeg = _isJpeg (aBytes);
     final String sEncoding = aAttrs.getString ("encoding");
@@ -1889,6 +2017,7 @@ final class PLScriptEvaluator
    */
   private void _checkFunctionDuration (@NonNull final String sName)
   {
+    m_aGlobalScope.checkDuration ();
     final long nRunning = System.nanoTime () - m_nFunctionCallStart;
     final Duration aMax = m_aInterpreter.getMaxFunctionDuration ();
     if (nRunning > aMax.toNanos ())
@@ -2044,7 +2173,10 @@ final class PLScriptEvaluator
   {
     m_aGlobalScope = PLScriptScope.createRoot (m_aInterpreter.getFunctionRegistry (),
                                                m_aInterpreter.getDefaultLocale (),
-                                               m_aInterpreter.getClock ());
+                                               m_aInterpreter.getClock (),
+                                               m_aInterpreter.getMaxStringLength (),
+                                               m_aInterpreter.getMaxListSize (),
+                                               m_aInterpreter.getMaxEvaluationDuration ());
     if (aData != null)
       aData.forEach (m_aGlobalScope::define);
     _defineFunctions ();

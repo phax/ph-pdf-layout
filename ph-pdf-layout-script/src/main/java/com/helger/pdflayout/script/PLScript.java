@@ -17,6 +17,8 @@
 package com.helger.pdflayout.script;
 
 import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -63,6 +65,11 @@ public final class PLScript
   static final String ELEMENT_PARAM = "param";
   static final String ELEMENT_FONT_FAMILY = "font-family";
   static final String ELEMENT_FUNCTION = "function";
+  /**
+   * The maximum nesting depth of the XML elements. Deeper scripts are rejected, as they could
+   * exhaust the stack.
+   */
+  public static final int MAX_NESTING_DEPTH = 100;
   private static final Pattern FUNCTION_NAME = Pattern.compile ("[A-Za-z_][A-Za-z0-9_]*");
 
   /**
@@ -406,6 +413,33 @@ public final class PLScript
     return new MacroParam (sName.trim (), sDefault, bRequired);
   }
 
+  /**
+   * Check the nesting depth of the elements without recursion.
+   */
+  private static void _checkNestingDepth (@NonNull final IMicroElement aRoot)
+  {
+    final Deque <IMicroElement> aElements = new ArrayDeque <> ();
+    final Deque <Integer> aDepths = new ArrayDeque <> ();
+    aElements.push (aRoot);
+    aDepths.push (Integer.valueOf (1));
+    while (!aElements.isEmpty ())
+    {
+      final IMicroElement aElement = aElements.pop ();
+      final int nDepth = aDepths.pop ().intValue ();
+      if (nDepth > MAX_NESTING_DEPTH)
+        throw PLScriptException.createForElement ("The elements are nested too deeply (more than " +
+                                                  MAX_NESTING_DEPTH +
+                                                  " levels)",
+                                                  PLScriptXML.getPath (aElement),
+                                                  null);
+      for (final IMicroElement aChild : aElement.getAllChildElements ())
+      {
+        aElements.push (aChild);
+        aDepths.push (Integer.valueOf (nDepth + 1));
+      }
+    }
+  }
+
   @NonNull
   private static ScriptFunction _readFunction (@NonNull final IMicroElement aElement)
   {
@@ -573,6 +607,7 @@ public final class PLScript
     final IMicroElement aRoot = aDoc.getDocumentElement ();
     if (aRoot == null)
       throw new PLScriptException ("The XML document has no root element");
+    _checkNestingDepth (aRoot);
     PLScriptXML.checkNamespace (aRoot);
     if (!ELEMENT_DOCUMENT.equals (PLScriptXML.getLocalName (aRoot)))
       throw new PLScriptException ("The root element must be <document> but is <" + PLScriptXML.getLocalName (aRoot) + ">");

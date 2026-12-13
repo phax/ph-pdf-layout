@@ -546,7 +546,8 @@ Notes:
 * **Images.** `src` is either a data URL (RFC 2397, e.g. `data:image/png;base64,iVBORw0...`; Base64
   content may contain whitespace, other content is percent decoded) or is resolved by the
   interpreter's resource resolver: `classpath:` prefix for the class path, otherwise a file
-  relative to the configured base directory. A data URL can come from the input data, e.g.
+  relative to the configured base directory. The default resolver rejects absolute paths, `..`
+  and paths that leave the base directory (see section 11). A data URL can come from the input data, e.g.
   `src="#{customer.logo}"`. If only one of `width`
   and `height` is given, the aspect ratio is kept; without both, the image's pixel size is used.
   `encoding` defines how the image is embedded: `original` embeds the bytes of a JPEG file
@@ -679,9 +680,9 @@ with the expression of the result. Conditions are written with `?:`.
 | Class | Purpose |
 |-------|---------|
 | `PLScript` | a parsed script; `PLScript.read (IReadableResource)`, `PLScript.parse (String)`, `PLScript.parse (IMicroDocument)` |
-| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock, pre-render context customizer, maximum durations of script functions) and `createLayout (PLScript, Map <String, ?>)` |
+| `PLScriptInterpreter` | configuration (fonts, functions, resource resolver, default locale, clock, pre-render context customizer, limits, see section 11) and `createLayout (PLScript, Map <String, ?>)` |
 | `IPLScriptFunction` | custom function: `Object apply (IPLExpressionContext aCtx, List <Object> aArgs)`; the context provides the locale and the clock. Registered with `registerFunction`; built-in functions cannot be replaced |
-| `IPLScriptResourceResolver` | resolves `<image src>` |
+| `IPLScriptResourceResolver` | resolves `<image src>`; `createDefault (File)` (restricted, the default of the interpreter) and `createUnrestricted (File)` |
 | `PLScriptException` | all script errors, with the element path |
 
 Placeholders that are calculated from the page numbers are not evaluated by the script: the
@@ -707,7 +708,55 @@ from files or with special settings, are registered as families from Java:
 new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aRegular, aBold, aItalic, aBoldItalic));
 ```
 
-## 11. Implementation architecture
+## 11. Security
+
+Two cases are distinguished:
+
+* **Trusted script, untrusted data**, e.g. an invoice template of the application filled with a
+  received invoice. The data cannot run code: values are inserted as text (in rich text with
+  escaped markup, see `raw()`), and expressions only read maps and lists, there is no access to
+  Java objects or methods.
+* **Untrusted script**, e.g. templates uploaded by users. A script can only use the built-in
+  functions and the functions registered from Java, and cannot replace a built-in function.
+
+In both cases the evaluation is limited, so that it cannot block a server or exhaust its memory.
+Exceeding a limit ends the evaluation with a `PLScriptException`:
+
+| Limit | Default | Configuration |
+|-------|---------|---------------|
+| Duration of one evaluation (`createLayout`, without rendering) | 60 seconds | `setMaxEvaluationDuration` |
+| Duration of one call of a script `<function>` / of all calls | 5 / 60 seconds | `setMaxFunctionDuration`, `setMaxTotalFunctionDuration` |
+| Length of a string created by an expression | 10,000,000 characters | `setMaxStringLength` |
+| Size of a list created by an expression | 1,000,000 elements | `setMaxListSize` |
+| Number of created elements | 500,000 | `setMaxElementCount` |
+| Size of an image file or data URL | 10 MB | `setMaxResourceSize` |
+| Pixels of an image (checked before decoding) | 50,000,000 | `setMaxImagePixels` |
+| Digits and exponent of a number | 1,000 | fixed (`PLScriptValues.MAX_NUMBER_DIGITS`) |
+| Nesting depth of expressions | 100 | fixed (`PLExpressionParser.MAX_NESTING_DEPTH`) |
+| Nesting depth of the XML elements | 100 | fixed (`PLScript.MAX_NESTING_DEPTH`) |
+| Nesting depth of the evaluation, including macros | 200 | fixed |
+| Nesting depth of macro and function calls | 64 | fixed |
+
+Further rules:
+
+* The XML may not contain a DOCTYPE, so there are no external entities and no entity expansion
+  (when the script is read with `PLScript.parse (String)` or `PLScript.read`; a document passed
+  to `PLScript.parse (IMicroDocument)` is the responsibility of the caller).
+* The default resource resolver (`IPLScriptResourceResolver.createDefault`) only reads files below
+  the base directory and class path resources without `..`. All errors of a resolved image have
+  the same message, so that they do not reveal whether a file exists.
+  `IPLScriptResourceResolver.createUnrestricted` reads any file and is meant for trusted scripts
+  and data only.
+* Regular expressions (`matches`, `replaceRegex`) check the evaluation duration while matching,
+  and a value that is too long for the expression is an error.
+* Links, in `<link href>` as well as `{link[...]}` in rich text markup, only use the schemes of
+  `AbstractPLExternalLink.getAllowedURISchemes ()` (default: http, https, mailto, tel, ftp, ftps);
+  other links are an error. Internal links (`#anchor`) are always allowed. To show an untrusted URL as text instead, check it in the script
+  (see `safeLink` in section 9).
+* Placeholders like `${total-page-count}` in texts with `replace-placeholders="true"` are also
+  replaced if they come from the data.
+
+## 12. Implementation architecture
 
 * **Parsing:** ph-commons microdom (`MicroReader`). `PLScript` collects the styles, macros and font
   family declarations and keeps the element tree.
@@ -720,10 +769,10 @@ new PLScriptInterpreter ().registerFontFamily ("open-sans", new PLFontFamily (aR
 * **Dependencies:** `ph-pdf-layout`, `ph-pdf-layout-richtext` and `ph-xml`. No new third party
   dependency. Java 17 is the baseline, like for the rest of ph-pdf-layout.
 
-## 12. Not in the prototype / future work
+## 13. Not in the prototype / future work
 
 * XSD for editor support and validation before evaluation.
-* PDF/A, associated files, tagged PDF structure roles.
+* PDF/A, associated files.
 * JSON input (via ph-json) in addition to Java maps and lists.
 * Access to Java bean properties and records in expressions.
 * A compact non-XML syntax as a second front end on the same element model.

@@ -238,6 +238,21 @@ public final class PLExpressionParser
     {
       return m_aParent.getClock ();
     }
+
+    public int getMaxStringLength ()
+    {
+      return m_aParent.getMaxStringLength ();
+    }
+
+    public int getMaxListSize ()
+    {
+      return m_aParent.getMaxListSize ();
+    }
+
+    public void checkDuration ()
+    {
+      m_aParent.checkDuration ();
+    }
   }
 
   /**
@@ -268,9 +283,13 @@ public final class PLExpressionParser
       final LoopContext aLoopCtx = new LoopContext (aCtx, m_sVar);
       for (final Object aValue : aValues)
       {
+        aCtx.checkDuration ();
         aLoopCtx.m_aValue = aValue;
         if (m_aCondition == null || PLScriptValues.isTrue (m_aCondition.evaluate (aLoopCtx)))
+        {
+          PLScriptValues.checkListSize (aCtx, ret.size () + 1L);
           ret.add (m_aElement.evaluate (aLoopCtx));
+        }
       }
       return ret;
     }
@@ -369,11 +388,17 @@ public final class PLExpressionParser
             return PLScriptValues.getAsBigDecimal (aLeft).add (PLScriptValues.getAsBigDecimal (aRight));
           if (PLScriptValues.isList (aLeft) && PLScriptValues.isList (aRight))
           {
-            final ICommonsList <Object> ret = PLScriptValues.getAsList (aLeft).getClone ();
-            ret.addAll (PLScriptValues.getAsList (aRight));
+            final ICommonsList <Object> aLeftList = PLScriptValues.getAsList (aLeft);
+            final ICommonsList <Object> aRightList = PLScriptValues.getAsList (aRight);
+            PLScriptValues.checkListSize (aCtx, (long) aLeftList.size () + aRightList.size ());
+            final ICommonsList <Object> ret = aLeftList.getClone ();
+            ret.addAll (aRightList);
             return ret;
           }
-          return PLScriptValues.getAsString (aLeft) + PLScriptValues.getAsString (aRight);
+          final String sLeft = PLScriptValues.getAsString (aLeft);
+          final String sRight = PLScriptValues.getAsString (aRight);
+          PLScriptValues.checkStringLength (aCtx, (long) sLeft.length () + sRight.length ());
+          return sLeft + sRight;
         case "-":
           return PLScriptValues.getAsBigDecimal (aLeft).subtract (PLScriptValues.getAsBigDecimal (aRight));
         case "*":
@@ -434,9 +459,17 @@ public final class PLExpressionParser
   private static final String [] SYMBOLS = { "==", "!=", "<=", ">=", "&&", "||", "<", ">", "+", "-", "*", "/", "%", "!",
                                              "?", ":", ".", ",", "(", ")", "[", "]", "{", "}" };
 
+  /**
+   * The maximum nesting depth of an expression: parentheses, lists, function calls, unary operators
+   * and chains of binary operators. Deeper expressions are rejected, as they could exhaust the
+   * stack.
+   */
+  public static final int MAX_NESTING_DEPTH = 100;
+
   private final String m_sExpression;
   private final ICommonsList <Token> m_aTokens;
   private int m_nTokenIndex;
+  private int m_nDepth;
 
   private PLExpressionParser (@NonNull final String sExpression)
   {
@@ -448,6 +481,16 @@ public final class PLExpressionParser
   private PLScriptException _error (@NonNull final String sMessage, final int nPos)
   {
     return new PLScriptException ("Error in expression '" + m_sExpression + "' at position " + nPos + ": " + sMessage);
+  }
+
+  /**
+   * Enter one nesting level. The level is left with <code>m_nDepth--</code>; on an error the parser
+   * is discarded, so the level does not need to be left.
+   */
+  private void _enter (final int nPos)
+  {
+    if (++m_nDepth > MAX_NESTING_DEPTH)
+      throw _error ("The expression is nested too deeply (more than " + MAX_NESTING_DEPTH + " levels)", nPos);
   }
 
   private static boolean _isNameStart (final char c)
@@ -680,7 +723,7 @@ public final class PLExpressionParser
     switch (aToken.m_eType)
     {
       case NUMBER:
-        return new Literal (new BigDecimal (aToken.m_sText));
+        return new Literal (PLScriptValues.checkNumber (new BigDecimal (aToken.m_sText)));
       case STRING:
         return new Literal (aToken.m_sText);
       case NAME:
@@ -723,9 +766,15 @@ public final class PLExpressionParser
   private IPLExpression _parsePostfix ()
   {
     IPLExpression ret = _parsePrimary ();
+    int nChain = 0;
     while (true)
     {
       final Token aToken = _peek ();
+      if (aToken.isSymbol (".") || aToken.isSymbol ("["))
+      {
+        _enter (aToken.m_nPos);
+        nChain++;
+      }
       if (aToken.isSymbol ("."))
       {
         _next ();
@@ -743,7 +792,10 @@ public final class PLExpressionParser
           ret = new Index (ret, aIndex);
         }
         else
+        {
+          m_nDepth -= nChain;
           return ret;
+        }
     }
   }
 
@@ -752,8 +804,10 @@ public final class PLExpressionParser
   {
     if (_peek ().isSymbol ("-"))
     {
-      _next ();
-      return new Negate (_parseUnary ());
+      _enter (_next ().m_nPos);
+      final IPLExpression ret = new Negate (_parseUnary ());
+      m_nDepth--;
+      return ret;
     }
     return _parsePostfix ();
   }
@@ -762,16 +816,21 @@ public final class PLExpressionParser
   private IPLExpression _parseMultiplicative ()
   {
     IPLExpression ret = _parseUnary ();
+    int nChain = 0;
     while (true)
     {
       final Token aToken = _peek ();
       if (aToken.isSymbol ("*") || aToken.isSymbol ("/") || aToken.isSymbol ("%"))
       {
-        _next ();
+        _enter (_next ().m_nPos);
+        nChain++;
         ret = new Binary (aToken.m_sText, ret, _parseUnary ());
       }
       else
+      {
+        m_nDepth -= nChain;
         return ret;
+      }
     }
   }
 
@@ -779,16 +838,21 @@ public final class PLExpressionParser
   private IPLExpression _parseAdditive ()
   {
     IPLExpression ret = _parseMultiplicative ();
+    int nChain = 0;
     while (true)
     {
       final Token aToken = _peek ();
       if (aToken.isSymbol ("+") || aToken.isSymbol ("-"))
       {
-        _next ();
+        _enter (_next ().m_nPos);
+        nChain++;
         ret = new Binary (aToken.m_sText, ret, _parseMultiplicative ());
       }
       else
+      {
+        m_nDepth -= nChain;
         return ret;
+      }
     }
   }
 
@@ -846,8 +910,10 @@ public final class PLExpressionParser
     final Token aToken = _peek ();
     if (aToken.isSymbol ("!") || aToken.isName ("not"))
     {
-      _next ();
-      return new Not (_parseNot ());
+      _enter (_next ().m_nPos);
+      final IPLExpression ret = new Not (_parseNot ());
+      m_nDepth--;
+      return ret;
     }
     return _parseComparison ();
   }
@@ -856,11 +922,14 @@ public final class PLExpressionParser
   private IPLExpression _parseAnd ()
   {
     IPLExpression ret = _parseNot ();
+    int nChain = 0;
     while (_peek ().isSymbol ("&&") || _peek ().isName ("and"))
     {
-      _next ();
+      _enter (_next ().m_nPos);
+      nChain++;
       ret = new AndOr (true, ret, _parseNot ());
     }
+    m_nDepth -= nChain;
     return ret;
   }
 
@@ -868,25 +937,35 @@ public final class PLExpressionParser
   private IPLExpression _parseOr ()
   {
     IPLExpression ret = _parseAnd ();
+    int nChain = 0;
     while (_peek ().isSymbol ("||") || _peek ().isName ("or"))
     {
-      _next ();
+      _enter (_next ().m_nPos);
+      nChain++;
       ret = new AndOr (false, ret, _parseAnd ());
     }
+    m_nDepth -= nChain;
     return ret;
   }
 
   @NonNull
   private IPLExpression _parseExpression ()
   {
+    _enter (_peek ().m_nPos);
     final IPLExpression aCondition = _parseOr ();
-    if (!_peek ().isSymbol ("?"))
-      return aCondition;
-    _next ();
-    final IPLExpression aThen = _parseExpression ();
-    _expectSymbol (":");
-    final IPLExpression aElse = _parseExpression ();
-    return new Conditional (aCondition, aThen, aElse);
+    final IPLExpression ret;
+    if (_peek ().isSymbol ("?"))
+    {
+      _next ();
+      final IPLExpression aThen = _parseExpression ();
+      _expectSymbol (":");
+      final IPLExpression aElse = _parseExpression ();
+      ret = new Conditional (aCondition, aThen, aElse);
+    }
+    else
+      ret = aCondition;
+    m_nDepth--;
+    return ret;
   }
 
   @NonNull

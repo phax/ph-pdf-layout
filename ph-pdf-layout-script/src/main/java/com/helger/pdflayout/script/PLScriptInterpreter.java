@@ -32,6 +32,7 @@ import com.helger.collection.commons.ICommonsMap;
 import com.helger.pdflayout.PageLayoutPDF;
 import com.helger.pdflayout.render.IPreRenderContextCustomizer;
 import com.helger.pdflayout.richtext.run.PLFontFamily;
+import com.helger.pdflayout.script.expr.IPLExpressionContext;
 import com.helger.pdflayout.script.expr.IPLScriptFunction;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
 import com.helger.pdflayout.spec.EHorzAlignment;
@@ -60,6 +61,18 @@ public class PLScriptInterpreter
   public static final Duration DEFAULT_MAX_FUNCTION_DURATION = Duration.ofSeconds (5);
   /** The default maximum duration of all calls of script functions in one evaluation */
   public static final Duration DEFAULT_MAX_TOTAL_FUNCTION_DURATION = Duration.ofSeconds (60);
+  /** The default maximum duration of one evaluation */
+  public static final Duration DEFAULT_MAX_EVALUATION_DURATION = Duration.ofSeconds (60);
+  /** The default maximum length of a string created by an expression */
+  public static final int DEFAULT_MAX_STRING_LENGTH = IPLExpressionContext.DEFAULT_MAX_STRING_LENGTH;
+  /** The default maximum size of a list created by an expression */
+  public static final int DEFAULT_MAX_LIST_SIZE = IPLExpressionContext.DEFAULT_MAX_LIST_SIZE;
+  /** The default maximum number of elements created by one evaluation */
+  public static final int DEFAULT_MAX_ELEMENT_COUNT = 500_000;
+  /** The default maximum size of an image in bytes (resource or data URL) */
+  public static final long DEFAULT_MAX_RESOURCE_SIZE = 10L * 1024 * 1024;
+  /** The default maximum number of pixels (width * height) of an image */
+  public static final long DEFAULT_MAX_IMAGE_PIXELS = 50_000_000L;
 
   private final ICommonsMap <String, PLFontFamily> m_aFontFamilies = new CommonsHashMap <> ();
   /** Font families created from font resources, by lower case font name and HHEA flag */
@@ -70,6 +83,12 @@ public class PLScriptInterpreter
   private Clock m_aClock = Clock.systemDefaultZone ();
   private Duration m_aMaxFunctionDuration = DEFAULT_MAX_FUNCTION_DURATION;
   private Duration m_aMaxTotalFunctionDuration = DEFAULT_MAX_TOTAL_FUNCTION_DURATION;
+  private Duration m_aMaxEvaluationDuration = DEFAULT_MAX_EVALUATION_DURATION;
+  private int m_nMaxStringLength = DEFAULT_MAX_STRING_LENGTH;
+  private int m_nMaxListSize = DEFAULT_MAX_LIST_SIZE;
+  private int m_nMaxElementCount = DEFAULT_MAX_ELEMENT_COUNT;
+  private long m_nMaxResourceSize = DEFAULT_MAX_RESOURCE_SIZE;
+  private long m_nMaxImagePixels = DEFAULT_MAX_IMAGE_PIXELS;
   private IPreRenderContextCustomizer m_aPreRenderContextCustomizer;
 
   public PLScriptInterpreter ()
@@ -293,6 +312,148 @@ public class PLScriptInterpreter
   }
 
   /**
+   * @return The maximum duration of one evaluation (one call of
+   *         {@link #createLayout(PLScript, Map)}). Never <code>null</code>. Default is
+   *         {@link #DEFAULT_MAX_EVALUATION_DURATION}.
+   */
+  @NonNull
+  public final Duration getMaxEvaluationDuration ()
+  {
+    return m_aMaxEvaluationDuration;
+  }
+
+  /**
+   * @param aMaxEvaluationDuration
+   *        The maximum duration of one evaluation (one call of
+   *        {@link #createLayout(PLScript, Map)}), without the rendering of the PDF. May not be
+   *        <code>null</code> and must be positive. If it is exceeded, the evaluation ends with an
+   *        error.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxEvaluationDuration (@NonNull final Duration aMaxEvaluationDuration)
+  {
+    ValueEnforcer.notNull (aMaxEvaluationDuration, "MaxEvaluationDuration");
+    ValueEnforcer.isTrue (aMaxEvaluationDuration.compareTo (Duration.ZERO) > 0, "MaxEvaluationDuration must be positive");
+    m_aMaxEvaluationDuration = aMaxEvaluationDuration;
+    return this;
+  }
+
+  /**
+   * @return The maximum length of a string created by an expression or function. Default is
+   *         {@link #DEFAULT_MAX_STRING_LENGTH}.
+   */
+  public final int getMaxStringLength ()
+  {
+    return m_nMaxStringLength;
+  }
+
+  /**
+   * @param nMaxStringLength
+   *        The maximum length of a string created by an expression or function. Must be &gt; 0.
+   *        Strings of the input data are not limited.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxStringLength (final int nMaxStringLength)
+  {
+    ValueEnforcer.isGT0 (nMaxStringLength, "MaxStringLength");
+    m_nMaxStringLength = nMaxStringLength;
+    return this;
+  }
+
+  /**
+   * @return The maximum size of a list created by an expression or function. Default is
+   *         {@link #DEFAULT_MAX_LIST_SIZE}.
+   */
+  public final int getMaxListSize ()
+  {
+    return m_nMaxListSize;
+  }
+
+  /**
+   * @param nMaxListSize
+   *        The maximum size of a list created by an expression or function. Must be &gt; 0. Lists
+   *        of the input data are not limited.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxListSize (final int nMaxListSize)
+  {
+    ValueEnforcer.isGT0 (nMaxListSize, "MaxListSize");
+    m_nMaxListSize = nMaxListSize;
+    return this;
+  }
+
+  /**
+   * @return The maximum number of elements created by one evaluation. Default is
+   *         {@link #DEFAULT_MAX_ELEMENT_COUNT}.
+   */
+  public final int getMaxElementCount ()
+  {
+    return m_nMaxElementCount;
+  }
+
+  /**
+   * @param nMaxElementCount
+   *        The maximum number of elements created by one evaluation. Must be &gt; 0.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxElementCount (final int nMaxElementCount)
+  {
+    ValueEnforcer.isGT0 (nMaxElementCount, "MaxElementCount");
+    m_nMaxElementCount = nMaxElementCount;
+    return this;
+  }
+
+  /**
+   * @return The maximum size of an image in bytes, read by the resource resolver or contained in a
+   *         data URL. Default is {@link #DEFAULT_MAX_RESOURCE_SIZE}.
+   */
+  public final long getMaxResourceSize ()
+  {
+    return m_nMaxResourceSize;
+  }
+
+  /**
+   * @param nMaxResourceSize
+   *        The maximum size of an image in bytes, read by the resource resolver or contained in a
+   *        data URL. Must be &gt; 0.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxResourceSize (final long nMaxResourceSize)
+  {
+    ValueEnforcer.isGT0 (nMaxResourceSize, "MaxResourceSize");
+    m_nMaxResourceSize = nMaxResourceSize;
+    return this;
+  }
+
+  /**
+   * @return The maximum number of pixels (width * height) of an image. Default is
+   *         {@link #DEFAULT_MAX_IMAGE_PIXELS}.
+   */
+  public final long getMaxImagePixels ()
+  {
+    return m_nMaxImagePixels;
+  }
+
+  /**
+   * @param nMaxImagePixels
+   *        The maximum number of pixels (width * height) of an image. Must be &gt; 0. It is checked
+   *        before the image is decoded, as a small file can contain an image with a very large size.
+   * @return this for chaining
+   */
+  @NonNull
+  public final PLScriptInterpreter setMaxImagePixels (final long nMaxImagePixels)
+  {
+    ValueEnforcer.isGT0 (nMaxImagePixels, "MaxImagePixels");
+    m_nMaxImagePixels = nMaxImagePixels;
+    return this;
+  }
+
+  /**
    * @return The customizer that is called before each page of every page set is rendered, or
    *         <code>null</code>. Default is <code>null</code>.
    */
@@ -357,6 +518,14 @@ public class PLScriptInterpreter
   public PageLayoutPDF createLayout (@NonNull final PLScript aScript, @Nullable final Map <String, ?> aData)
   {
     ValueEnforcer.notNull (aScript, "Script");
-    return new PLScriptEvaluator (aScript, this).evaluate (aData);
+    try
+    {
+      return new PLScriptEvaluator (aScript, this).evaluate (aData);
+    }
+    catch (final StackOverflowError ex)
+    {
+      // E.g. very deeply nested data
+      throw new PLScriptException ("The script or the data is nested too deeply", ex);
+    }
   }
 }
