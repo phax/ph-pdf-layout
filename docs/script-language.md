@@ -278,6 +278,7 @@ are rejected. Use percentages for weighted columns.
 ```
 document
 ├── param*                 parameters with defaults
+├── function*              functions that return values
 ├── style*                 named styles
 ├── macro*                 reusable fragments
 ├── font-family*           fonts from the class path, with fallbacks
@@ -635,6 +636,38 @@ for whatever context it is called in (elements, table rows, list items, ...).
 * `<slot/>` in the macro body is replaced by the child elements of `<call>`, evaluated in the
   scope of the caller.
 * Recursion is allowed up to a depth of 64.
+
+### `<function>`
+
+Functions are the counterpart of macros for values: a macro creates elements, a function returns a
+value and is called in expressions like a built-in function. A function contains `<param>`
+elements, then `<let>` elements for local variables (evaluated in order), and a final `<return>`
+with the expression of the result. Conditions are written with `?:`.
+
+```xml
+<function name="displayAmount">
+  <param name="amount" />
+  <param name="symbol" default="invoice.currencySymbol" />
+  <return value="symbol + '&#160;' + formatNumber (amount, '#,##0.00')" />
+</function>
+
+<!-- Only http, https and mailto links become links, other values are shown as text -->
+<function name="safeLink">
+  <param name="url" />
+  <param name="text" default="url" />
+  <let name="safe" value="matches (url, '(?i)(https?://|mailto:)[^\\[\\]{}\\s]+')" />
+  <return value="safe ? '{link[' + url + ']}' + escapeMarkup (text) + '{link}' : escapeMarkup (text)" />
+</function>
+...
+<richtext>Total: #{displayAmount (invoice.total)} - #{raw (safeLink (invoice.url))}</richtext>
+```
+
+* `<function>` is only allowed directly in `<document>`. The arguments are positional; a missing
+  argument gets the default of its parameter (which may use the parameters before it), a missing
+  required argument is an error, and so are too many arguments.
+* Like a macro, a function only sees the global variables and its parameters. Functions may call
+  other functions and themselves; the nesting depth is limited to 64.
+* A function may not have the name of a built-in function or of a function registered from Java.
 
 ## 10. Java API
 

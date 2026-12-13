@@ -27,7 +27,7 @@
 
   Texts with markup (bold labels, italic details, line breaks) are built as rich text markup: values go through
   escapeMarkup, so that they never become markup, and raw() inserts the result. "[x for x in [1] if condition]" is a
-  list with one element or an empty list. Only http, https and mailto links become links.
+  list with one element or an empty list. The functions at the beginning format values and create safe links.
 
   The function en16931ColumnWidths (registered from Java) calculates the column widths of a table from the markup of
   its cells.
@@ -104,8 +104,30 @@
 
   <!-- A hard line break in the markup -->
   <let name="br" value="'\\\n'" />
-  <!-- The prefix of amounts: the currency symbol and a non-breaking space -->
-  <let name="money" value="invoice.currencySymbol + '&#160;'" />
+  <!-- An amount with the currency symbol and a non-breaking space -->
+  <function name="displayAmount">
+    <param name="amount" />
+    <param name="symbol" default="invoice.currencySymbol" />
+    <return value="symbol + '&#160;' + formatNumber (amount, formats.amount)" />
+  </function>
+
+  <function name="displayDate">
+    <param name="date" />
+    <return value="formatDate (date, formats.date)" />
+  </function>
+
+  <function name="displayPercent">
+    <param name="percent" />
+    <return value="formatNumber (percent, formats.percent) + '%'" />
+  </function>
+
+  <!-- The markup of a link: only http, https and mailto links become links, other values are shown as text -->
+  <function name="safeLink">
+    <param name="url" />
+    <param name="text" default="url" />
+    <let name="safe" value="matches (url, '(?i)(https?://|mailto:)[^\\[\\]{}\\s]+')" />
+    <return value="safe ? '{link[' + url + ']}' + escapeMarkup (text) + '{link}' : escapeMarkup (text)" />
+  </function>
 
   <!-- A paragraph of rich text markup -->
   <macro name="paragraph">
@@ -237,7 +259,7 @@
       </if>
       <let name="contactLine"
            value="contact eq null ? '' : join ([escapeMarkup (x) for x in [contact.name, contact.phone] if x ne null] +
-                                               [(matches (contact.email, '[^\\[\\]{}\\s]+@[^\\[\\]{}\\s]+') ? '{link[mailto:' + contact.email + ']}' + escapeMarkup (contact.email) + '{link}' : escapeMarkup (contact.email)) for x in [1] if contact.email ne null],
+                                               [safeLink ('mailto:' + contact.email, contact.email) for x in [1] if contact.email ne null],
                                                ' · ')" />
       <let name="mutedLines" value="[escapeMarkup (d) for d in details] + [contactLine for x in [1] if not empty (contactLine)]" />
       <if test="not empty (mutedLines)">
@@ -289,9 +311,9 @@
               </box>
               <call macro="key-value-table" cellPercent="#{100}"
                     rows="#{[[escapeMarkup (x[0]), escapeMarkup (x[1])] for x in [
-                               [labels['BT-2'], formatDate (invoice.issueDate, formats.date)],
-                               [labels['BT-9'], invoice.dueDate eq null ? null : formatDate (invoice.dueDate, formats.date)],
-                               [labels['BT-7'], invoice.taxPointDate eq null ? null : formatDate (invoice.taxPointDate, formats.date)],
+                               [labels['BT-2'], displayDate (invoice.issueDate)],
+                               [labels['BT-9'], invoice.dueDate eq null ? null : displayDate (invoice.dueDate)],
+                               [labels['BT-7'], invoice.taxPointDate eq null ? null : displayDate (invoice.taxPointDate)],
                                [labels['BT-8'], invoice.taxPointDateCodeName],
                                [labels['BT-5'], invoice.currency],
                                [labels['BT-6'], invoice.vatCurrency],
@@ -348,7 +370,7 @@
                   <call macro="party" label="#{labels.delivery}" name="#{p.name}" address="#{p.address}"
                         details="#{[x[0] + ': ' + x[1] for x in [
                                      [labels['BT-71'], p.locationIdentifier],
-                                     [labels['BT-72'], p.date eq null ? null : formatDate (p.date, formats.date)]] if x[1] ne null]}" />
+                                     [labels['BT-72'], p.date eq null ? null : displayDate (p.date)]] if x[1] ne null]}" />
                 </when>
                 <when test="k eq 'payee'">
                   <call macro="party" label="#{labels['BG-10']}" name="#{p.name}"
@@ -370,7 +392,7 @@
     <if test="invoice.invoicingPeriod">
       <call macro="section-heading" title="#{labels['BG-14']}" />
       <call macro="paragraph"
-            markup="#{escapeMarkup (formatDate (invoice.invoicingPeriod.start, formats.date) + ' — ' + formatDate (invoice.invoicingPeriod.end, formats.date))}" />
+            markup="#{escapeMarkup (displayDate (invoice.invoicingPeriod.start) + ' — ' + displayDate (invoice.invoicingPeriod.end))}" />
     </if>
 
     <!-- References -->
@@ -388,7 +410,7 @@
                    [labels['BT-17'], refs.tenderOrLot],
                    [labels['BT-18'], refs.invoicedObject],
                    [labels['BT-19'], refs.buyerAccounting]] if x[1] ne null] +
-                ['**' + escapeMarkup (labels['BG-3']) + ':** ' + escapeMarkup (pi.reference + (pi.issueDate eq null ? '' : ' (' + formatDate (pi.issueDate, formats.date) + ')'))
+                ['**' + escapeMarkup (labels['BG-3']) + ':** ' + escapeMarkup (pi.reference + (pi.issueDate eq null ? '' : ' (' + displayDate (pi.issueDate) + ')'))
                  for pi in default (refs.precedingInvoices, [])]" />
     <if test="not empty (references)">
       <call macro="section-heading" title="#{labels.references}" />
@@ -421,22 +443,22 @@
                           ['*' + escapeMarkup (a.name + ': ' + a.value + (a.unit eq null ? '' : ' ' + a.unit)) + '*' for a in default (l.attributes, [])],
                           br),
                     escapeMarkup (str (l.quantity) + ' ' + l.unitName),
-                    join ([escapeMarkup (money + formatNumber (l.price, formats.amount))] +
+                    join ([escapeMarkup (displayAmount (l.price))] +
                           ['*' + escapeMarkup (x[0] + ': ' + x[1]) + '*' for x in [
-                             [labels['BT-148'], l.grossPrice eq null ? null : money + formatNumber (l.grossPrice, formats.amount)],
-                             [labels['BT-147'], l.priceDiscount eq null ? null : money + formatNumber (l.priceDiscount, formats.amount)],
+                             [labels['BT-148'], l.grossPrice eq null ? null : displayAmount (l.grossPrice)],
+                             [labels['BT-147'], l.priceDiscount eq null ? null : displayAmount (l.priceDiscount)],
                              [labels['BT-149'], l.baseQuantity eq null ? null : str (l.baseQuantity) + ' ' + l.baseQuantityUnitName]] if x[1] ne null],
                           br),
-                    escapeMarkup (l.vatCategoryName + ' ' + formatNumber (l.vatRate, formats.percent) + '%'),
-                    escapeMarkup (money + formatNumber (l.netAmount, formats.amount))] for l in invoice.lines]}" />
+                    escapeMarkup (l.vatCategoryName + ' ' + displayPercent (l.vatRate)),
+                    escapeMarkup (displayAmount (l.netAmount))] for l in invoice.lines]}" />
 
     <!-- Allowances and charges of the lines -->
     <let name="lineAllowances"
          value="flatten ([[[escapeMarkup (l.id),
                             (a.reasonCodeName eq null ? '' : '*(' + escapeMarkup (a.reasonCodeName) + ')* ') + escapeMarkup (a.reason),
-                            escapeMarkup (money + formatNumber (a.baseAmount, formats.amount)),
-                            a.percentage eq null ? '' : formatNumber (a.percentage, formats.percent) + '%',
-                            escapeMarkup ('-' + money + formatNumber (a.amount, formats.amount))] for a in default (l.allowances, [])] for l in invoice.lines])" />
+                            escapeMarkup (displayAmount (a.baseAmount)),
+                            a.percentage eq null ? '' : displayPercent (a.percentage),
+                            escapeMarkup ('-' + displayAmount (a.amount))] for a in default (l.allowances, [])] for l in invoice.lines])" />
     <if test="not empty (lineAllowances)">
       <call macro="section-heading" title="#{labels['BG-27']}" />
       <call macro="data-table" headers="#{[labels.colNumber, labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount]}"
@@ -445,9 +467,9 @@
     <let name="lineCharges"
          value="flatten ([[[escapeMarkup (l.id),
                             (a.reasonCodeName eq null ? '' : '*(' + escapeMarkup (a.reasonCodeName) + ')* ') + escapeMarkup (a.reason),
-                            escapeMarkup (money + formatNumber (a.baseAmount, formats.amount)),
-                            a.percentage eq null ? '' : formatNumber (a.percentage, formats.percent) + '%',
-                            escapeMarkup ('+' + money + formatNumber (a.amount, formats.amount))] for a in default (l.charges, [])] for l in invoice.lines])" />
+                            escapeMarkup (displayAmount (a.baseAmount)),
+                            a.percentage eq null ? '' : displayPercent (a.percentage),
+                            escapeMarkup ('+' + displayAmount (a.amount))] for a in default (l.charges, [])] for l in invoice.lines])" />
     <if test="not empty (lineCharges)">
       <call macro="section-heading" title="#{labels['BG-28']}" />
       <call macro="data-table" headers="#{[labels.colNumber, labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount]}"
@@ -459,7 +481,7 @@
          value="flatten ([['**' + escapeMarkup (labels['BT-126'] + ' ' + l.id + ' — ' + x[0]) + ':** ' + escapeMarkup (x[1]) for x in [
                             [labels['BT-127'], l.note],
                             [labels['BT-128'], l.objectIdentifier],
-                            [labels['BG-26'], l.period eq null ? null : formatDate (l.period.start, formats.date) + ' — ' + formatDate (l.period.end, formats.date)],
+                            [labels['BG-26'], l.period eq null ? null : displayDate (l.period.start) + ' — ' + displayDate (l.period.end)],
                             [labels['BT-132'], l.orderLineReference],
                             [labels['BT-133'], l.buyerAccountingReference]] if x[1] ne null] for l in invoice.lines])" />
     <if test="not empty (lineExtras)">
@@ -474,11 +496,11 @@
           <call macro="data-table" headers="#{[labels.colReason, labels.colBase, labels.colPercentage, labels.colAmount, labels.colVatCategory, labels.colVatRate]}"
                 aligns="#{['left', 'right', 'right', 'right', 'left', 'right']}"
                 rows="#{[[escapeMarkup (default (a.reason, '')) + (a.reasonCodeName eq null ? '' : ' *(' + escapeMarkup (a.reasonCodeName) + ')*'),
-                          escapeMarkup (money + formatNumber (a.baseAmount, formats.amount)),
-                          a.percentage eq null ? '' : formatNumber (a.percentage, formats.percent) + '%',
-                          escapeMarkup (ac[0] + money + formatNumber (a.amount, formats.amount)),
+                          escapeMarkup (displayAmount (a.baseAmount)),
+                          a.percentage eq null ? '' : displayPercent (a.percentage),
+                          escapeMarkup (ac[0] + displayAmount (a.amount)),
                           escapeMarkup (a.vatCategoryName),
-                          a.vatRate eq null ? '' : formatNumber (a.vatRate, formats.percent) + '%'] for a in ac[1]]}" />
+                          a.vatRate eq null ? '' : displayPercent (a.vatRate)] for a in ac[1]]}" />
         </if>
       </for-each>
     </if>
@@ -496,9 +518,9 @@
                       headers="#{[labels.colVatCategory, labels.colVatTaxable, labels.colVatRate, labels.colVatAmount]}"
                       aligns="#{['left', 'right', 'right', 'right']}" cellPercent="#{58}"
                       rows="#{[[escapeMarkup (v.categoryName) + (v.exemptionReasonCodeName eq null ? '' : ' *(' + escapeMarkup (v.exemptionReasonCodeName) + ')*'),
-                                escapeMarkup (money + formatNumber (v.taxableAmount, formats.amount)),
-                                formatNumber (v.rate, formats.percent) + '%',
-                                escapeMarkup (money + formatNumber (v.taxAmount, formats.amount))] for v in invoice.vatBreakdown]}" />
+                                escapeMarkup (displayAmount (v.taxableAmount)),
+                                displayPercent (v.rate),
+                                escapeMarkup (displayAmount (v.taxAmount))] for v in invoice.vatBreakdown]}" />
                 <let name="exemptions"
                      value="[escapeMarkup (labels['BT-118'] + ' ' + v.categoryCode) + ': ' + escapeMarkup (v.exemptionReason) for v in invoice.vatBreakdown if v.exemptionReason ne null]" />
                 <if test="not empty (exemptions)">
@@ -515,21 +537,21 @@
                 <vbox>
                   <call macro="key-value-table" valueAlign="right" cellPercent="#{42}"
                         rows="#{[[x[2] ? '**' + escapeMarkup (x[0]) + '**' : escapeMarkup (x[0]), x[2] ? '**' + escapeMarkup (x[1]) + '**' : escapeMarkup (x[1])] for x in [
-                                   [labels['BT-106'], money + formatNumber (t.lineNet, formats.amount), false],
-                                   [labels['BT-107'], t.allowances eq null ? null : '-' + money + formatNumber (t.allowances, formats.amount), false],
-                                   [labels['BT-108'], t.charges eq null ? null : '+' + money + formatNumber (t.charges, formats.amount), false],
-                                   [labels['BT-109'], money + formatNumber (t.withoutVat, formats.amount), false],
-                                   [labels['BT-110'], money + formatNumber (t.vat, formats.amount), false],
-                                   [labels['BT-111'], t.vatInAccountingCurrency eq null ? null : invoice.vatCurrencySymbol + '&#160;' + formatNumber (t.vatInAccountingCurrency, formats.amount), false],
-                                   [labels['BT-112'], money + formatNumber (t.withVat, formats.amount), true],
-                                   [labels['BT-113'], t.paid eq null ? null : '-' + money + formatNumber (t.paid, formats.amount), false],
-                                   [labels['BT-114'], t.rounding eq null ? null : money + formatNumber (t.rounding, formats.amount), false]] if x[1] ne null]}" />
+                                   [labels['BT-106'], displayAmount (t.lineNet), false],
+                                   [labels['BT-107'], t.allowances eq null ? null : '-' + displayAmount (t.allowances), false],
+                                   [labels['BT-108'], t.charges eq null ? null : '+' + displayAmount (t.charges), false],
+                                   [labels['BT-109'], displayAmount (t.withoutVat), false],
+                                   [labels['BT-110'], displayAmount (t.vat), false],
+                                   [labels['BT-111'], t.vatInAccountingCurrency eq null ? null : displayAmount (t.vatInAccountingCurrency, invoice.vatCurrencySymbol), false],
+                                   [labels['BT-112'], displayAmount (t.withVat), true],
+                                   [labels['BT-113'], t.paid eq null ? null : '-' + displayAmount (t.paid), false],
+                                   [labels['BT-114'], t.rounding eq null ? null : displayAmount (t.rounding), false]] if x[1] ne null]}" />
                 </vbox>
               </box>
               <box style="block" padding="8" fill-color="#{theme.due}">
                 <vbox>
                   <call macro="key-value-table" valueAlign="right" color="#{theme.dueText}" bold="#{true}" cellPercent="#{42}"
-                        rows="#{[[escapeMarkup (labels.due), escapeMarkup (money + formatNumber (t.due, formats.amount))]]}" />
+                        rows="#{[[escapeMarkup (labels.due), escapeMarkup (displayAmount (t.due))]]}" />
                 </vbox>
               </box>
             </vbox>
@@ -576,7 +598,7 @@
       <call macro="bullet-list"
             items="#{['**' + escapeMarkup (d.reference) + '**' +
                       (d.description eq null ? '' : ' — ' + escapeMarkup (d.description)) +
-                      (d.url eq null ? '' : ' (' + (matches (d.url, '(?i)(https?://|mailto:)[^\\[\\]{}\\s]+') ? '{link[' + d.url + ']}' + escapeMarkup (d.url) + '{link}' : escapeMarkup (d.url)) + ')') for d in invoice.supportingDocuments]}" />
+                      (d.url eq null ? '' : ' (' + safeLink (d.url) + ')') for d in invoice.supportingDocuments]}" />
     </if>
 
     <box style="block">

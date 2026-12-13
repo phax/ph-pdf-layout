@@ -18,6 +18,7 @@ package com.helger.pdflayout.script;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +61,8 @@ public final class PLScript
   static final String ELEMENT_MACRO = "macro";
   static final String ELEMENT_PARAM = "param";
   static final String ELEMENT_FONT_FAMILY = "font-family";
+  static final String ELEMENT_FUNCTION = "function";
+  private static final Pattern FUNCTION_NAME = Pattern.compile ("[A-Za-z_][A-Za-z0-9_]*");
 
   /**
    * A parameter of a macro.
@@ -127,6 +130,64 @@ public final class PLScript
   }
 
   /**
+   * A <code>&lt;function&gt;</code>: parameters, local variables and the expression of the result.
+   */
+  static final class ScriptFunction
+  {
+    private final String m_sName;
+    private final ICommonsOrderedMap <String, MacroParam> m_aParams;
+    private final ICommonsList <String []> m_aLets;
+    private final String m_sReturn;
+    private final String m_sPath;
+
+    ScriptFunction (@NonNull final String sName,
+                    @NonNull final ICommonsOrderedMap <String, MacroParam> aParams,
+                    @NonNull final ICommonsList <String []> aLets,
+                    @NonNull final String sReturn,
+                    @NonNull final String sPath)
+    {
+      m_sName = sName;
+      m_aParams = aParams;
+      m_aLets = aLets;
+      m_sReturn = sReturn;
+      m_sPath = sPath;
+    }
+
+    @NonNull
+    String getName ()
+    {
+      return m_sName;
+    }
+
+    @NonNull
+    ICommonsOrderedMap <String, MacroParam> getParams ()
+    {
+      return m_aParams;
+    }
+
+    /**
+     * @return The local variables in order, each as [name, expression].
+     */
+    @NonNull
+    ICommonsList <String []> getLets ()
+    {
+      return m_aLets;
+    }
+
+    @NonNull
+    String getReturn ()
+    {
+      return m_sReturn;
+    }
+
+    @NonNull
+    String getPath ()
+    {
+      return m_sPath;
+    }
+  }
+
+  /**
    * A <code>&lt;font-family&gt;</code> declaration: a list of candidate fonts, the first available
    * one is used.
    */
@@ -177,6 +238,7 @@ public final class PLScript
   private final ICommonsMap <String, Macro> m_aMacros;
   private final ICommonsList <FontFamilyDecl> m_aFontFamilies;
   private final ICommonsOrderedMap <String, MacroParam> m_aParams;
+  private final ICommonsOrderedMap <String, ScriptFunction> m_aFunctions;
   private final Map <String, PLTemplate> m_aTemplateCache = new ConcurrentHashMap <> ();
   private final Map <String, IPLExpression> m_aExpressionCache = new ConcurrentHashMap <> ();
 
@@ -184,8 +246,10 @@ public final class PLScript
                     @NonNull final ICommonsMap <String, ICommonsOrderedMap <String, String>> aStyles,
                     @NonNull final ICommonsMap <String, Macro> aMacros,
                     @NonNull final ICommonsList <FontFamilyDecl> aFontFamilies,
-                    @NonNull final ICommonsOrderedMap <String, MacroParam> aParams)
+                    @NonNull final ICommonsOrderedMap <String, MacroParam> aParams,
+                    @NonNull final ICommonsOrderedMap <String, ScriptFunction> aFunctions)
   {
+    m_aFunctions = aFunctions;
     m_aRoot = aRoot;
     m_aStyles = aStyles;
     m_aMacros = aMacros;
@@ -215,6 +279,15 @@ public final class PLScript
   Macro getMacro (@NonNull final String sName)
   {
     return m_aMacros.get (sName);
+  }
+
+  /**
+   * @return The functions of the script, in document order. Never <code>null</code>.
+   */
+  @NonNull
+  ICommonsOrderedMap <String, ScriptFunction> getAllFunctions ()
+  {
+    return m_aFunctions;
   }
 
   /**
@@ -333,6 +406,71 @@ public final class PLScript
   }
 
   @NonNull
+  private static ScriptFunction _readFunction (@NonNull final IMicroElement aElement)
+  {
+    final String sPath = PLScriptXML.getPath (aElement);
+    final String sName = aElement.getAttributeValue ("name");
+    if (sName == null || !FUNCTION_NAME.matcher (sName.trim ()).matches ())
+      throw PLScriptException.createForElement ("<function> requires a valid 'name', but found '" + sName + "'", sPath, null);
+    for (final IMicroAttribute aAttr : PLScriptXML.getAllAttributes (aElement))
+      if (!aAttr.hasNamespaceURI () &&
+          !aAttr.getAttributeName ().startsWith ("xmlns") &&
+          !"name".equals (aAttr.getAttributeName ()))
+        throw PLScriptException.createForElement ("Unknown attribute '" + aAttr.getAttributeName () + "' on element <function>",
+                                                  sPath,
+                                                  null);
+    if (PLScriptXML.hasNonWhitespaceText (aElement))
+      throw PLScriptException.createForElement ("Text is not allowed in <function>", sPath, null);
+
+    final ICommonsOrderedMap <String, MacroParam> aParams = new CommonsLinkedHashMap <> ();
+    final ICommonsList <String []> aLets = new CommonsArrayList <> ();
+    String sReturn = null;
+    for (final IMicroElement aChild : aElement.getAllChildElements ())
+    {
+      PLScriptXML.checkNamespace (aChild);
+      final String sChildPath = PLScriptXML.getPath (aChild);
+      if (sReturn != null)
+        throw PLScriptException.createForElement ("<return> must be the last element of <function>", sChildPath, null);
+      switch (PLScriptXML.getLocalName (aChild))
+      {
+        case ELEMENT_PARAM:
+        {
+          if (aLets.isNotEmpty ())
+            throw PLScriptException.createForElement ("<param> elements must precede the <let> elements", sChildPath, null);
+          final MacroParam aParam = _readParam (aChild);
+          if (aParams.containsKey (aParam.getName ()))
+            throw PLScriptException.createForElement ("Duplicate parameter '" + aParam.getName () + "'", sChildPath, null);
+          aParams.put (aParam.getName (), aParam);
+          break;
+        }
+        case "let":
+        {
+          final String sLetName = aChild.getAttributeValue ("name");
+          final String sValue = aChild.getAttributeValue ("value");
+          if (sLetName == null || sLetName.trim ().isEmpty () || sValue == null)
+            throw PLScriptException.createForElement ("<let> requires the attributes 'name' and 'value'", sChildPath, null);
+          aLets.add (new String [] { sLetName.trim (), sValue });
+          break;
+        }
+        case "return":
+          sReturn = aChild.getAttributeValue ("value");
+          if (sReturn == null || sReturn.trim ().isEmpty ())
+            throw PLScriptException.createForElement ("<return> requires the attribute 'value'", sChildPath, null);
+          break;
+        default:
+          throw PLScriptException.createForElement ("Only <param>, <let> and <return> are allowed in <function>, but found <" +
+                                                    PLScriptXML.getLocalName (aChild) +
+                                                    ">",
+                                                    sChildPath,
+                                                    null);
+      }
+    }
+    if (sReturn == null)
+      throw PLScriptException.createForElement ("<function> requires a <return> element", sPath, null);
+    return new ScriptFunction (sName.trim (), aParams, aLets, sReturn, sPath);
+  }
+
+  @NonNull
   private static Macro _readMacro (@NonNull final IMicroElement aMacroElement)
   {
     final ICommonsOrderedMap <String, MacroParam> aParams = new CommonsLinkedHashMap <> ();
@@ -440,51 +578,62 @@ public final class PLScript
     final ICommonsMap <String, Macro> aMacros = new CommonsHashMap <> ();
     final ICommonsList <FontFamilyDecl> aFontFamilies = new CommonsArrayList <> ();
     final ICommonsOrderedMap <String, MacroParam> aParams = new CommonsLinkedHashMap <> ();
+    final ICommonsOrderedMap <String, ScriptFunction> aFunctions = new CommonsLinkedHashMap <> ();
     for (final IMicroElement aChild : aRoot.getAllChildElements ())
     {
       PLScriptXML.checkNamespace (aChild);
       final String sName = PLScriptXML.getLocalName (aChild);
-      if (ELEMENT_PARAM.equals (sName))
+      if (ELEMENT_FUNCTION.equals (sName))
       {
-        final MacroParam aParam = _readParam (aChild);
-        if (aParams.containsKey (aParam.getName ()))
-          throw PLScriptException.createForElement ("Duplicate parameter '" + aParam.getName () + "'",
-                                                    PLScriptXML.getPath (aChild),
+        final ScriptFunction aFunction = _readFunction (aChild);
+        if (aFunctions.containsKey (aFunction.getName ()))
+          throw PLScriptException.createForElement ("Duplicate function '" + aFunction.getName () + "'",
+                                                    aFunction.getPath (),
                                                     null);
-        aParams.put (aParam.getName (), aParam);
+        aFunctions.put (aFunction.getName (), aFunction);
       }
       else
-        if (ELEMENT_FONT_FAMILY.equals (sName))
+        if (ELEMENT_PARAM.equals (sName))
         {
-          final FontFamilyDecl aDecl = _readFontFamily (aChild);
-          if (aFontFamilies.containsAny (x -> x.getID ().equals (aDecl.getID ())))
-            throw PLScriptException.createForElement ("Duplicate font family '" + aDecl.getID () + "'", aDecl.getPath (), null);
-          aFontFamilies.add (aDecl);
+          final MacroParam aParam = _readParam (aChild);
+          if (aParams.containsKey (aParam.getName ()))
+            throw PLScriptException.createForElement ("Duplicate parameter '" + aParam.getName () + "'",
+                                                      PLScriptXML.getPath (aChild),
+                                                      null);
+          aParams.put (aParam.getName (), aParam);
         }
         else
-          if (ELEMENT_STYLE.equals (sName))
+          if (ELEMENT_FONT_FAMILY.equals (sName))
           {
-            final String sID = aChild.getAttributeValue ("id");
-            if (sID == null || sID.trim ().isEmpty ())
-              throw PLScriptException.createForElement ("<style> requires the attribute 'id'", PLScriptXML.getPath (aChild), null);
-            if (aStyleElements.containsKey (sID))
-              throw PLScriptException.createForElement ("Duplicate style '" + sID + "'", PLScriptXML.getPath (aChild), null);
-            aStyleElements.put (sID, aChild);
+            final FontFamilyDecl aDecl = _readFontFamily (aChild);
+            if (aFontFamilies.containsAny (x -> x.getID ().equals (aDecl.getID ())))
+              throw PLScriptException.createForElement ("Duplicate font family '" + aDecl.getID () + "'", aDecl.getPath (), null);
+            aFontFamilies.add (aDecl);
           }
           else
-            if (ELEMENT_MACRO.equals (sName))
+            if (ELEMENT_STYLE.equals (sName))
             {
-              final String sMacroName = aChild.getAttributeValue ("name");
-              if (sMacroName == null || sMacroName.trim ().isEmpty ())
-                throw PLScriptException.createForElement ("<macro> requires the attribute 'name'",
-                                                          PLScriptXML.getPath (aChild),
-                                                          null);
-              if (aMacros.containsKey (sMacroName))
-                throw PLScriptException.createForElement ("Duplicate macro '" + sMacroName + "'",
-                                                          PLScriptXML.getPath (aChild),
-                                                          null);
-              aMacros.put (sMacroName, _readMacro (aChild));
+              final String sID = aChild.getAttributeValue ("id");
+              if (sID == null || sID.trim ().isEmpty ())
+                throw PLScriptException.createForElement ("<style> requires the attribute 'id'", PLScriptXML.getPath (aChild), null);
+              if (aStyleElements.containsKey (sID))
+                throw PLScriptException.createForElement ("Duplicate style '" + sID + "'", PLScriptXML.getPath (aChild), null);
+              aStyleElements.put (sID, aChild);
             }
+            else
+              if (ELEMENT_MACRO.equals (sName))
+              {
+                final String sMacroName = aChild.getAttributeValue ("name");
+                if (sMacroName == null || sMacroName.trim ().isEmpty ())
+                  throw PLScriptException.createForElement ("<macro> requires the attribute 'name'",
+                                                            PLScriptXML.getPath (aChild),
+                                                            null);
+                if (aMacros.containsKey (sMacroName))
+                  throw PLScriptException.createForElement ("Duplicate macro '" + sMacroName + "'",
+                                                            PLScriptXML.getPath (aChild),
+                                                            null);
+                aMacros.put (sMacroName, _readMacro (aChild));
+              }
     }
 
     final ICommonsMap <String, ICommonsOrderedMap <String, String>> aStyles = new CommonsHashMap <> ();
@@ -499,7 +648,7 @@ public final class PLScript
         throw ex.getWithElementPath (PLScriptXML.getPath (aStyleElements.get (sID)));
       }
 
-    return new PLScript (aRoot, aStyles, aMacros, aFontFamilies, aParams);
+    return new PLScript (aRoot, aStyles, aMacros, aFontFamilies, aParams, aFunctions);
   }
 
   /**

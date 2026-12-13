@@ -436,6 +436,67 @@ public final class PLScriptInterpreterTest
   }
 
   @Test
+  public void testFunctions () throws Exception
+  {
+    final String sXML = "<document " +
+                        NS +
+                        ">" +
+                        "<let name='currency' value=\"'EUR'\" />" +
+                        "<function name='amount'><param name='x' /><param name='code' default='currency' />" +
+                        "  <let name='formatted' value=\"formatNumber (x, '0.00')\" />" +
+                        "  <return value=\"formatted + ' ' + code\" /></function>" +
+                        "<function name='factorial'><param name='n' /><return value='n le 1 ? 1 : n * factorial (n - 1)' /></function>" +
+                        "<function name='safeLink'><param name='url' />" +
+                        "  <return value=\"matches (url, '(?i)https?://.+') ? 'link' : 'text'\" /></function>" +
+                        "<pageset><text>#{amount (12.5)} #{amount (3, 'USD')} #{factorial (5)} #{safeLink ('https://x.org')} #{safeLink ('javascript:x')}</text></pageset>" +
+                        "</document>";
+    _assertContains (_renderAndGetText (PLScript.parse (sXML), null, "script-functions.pdf", new PLScriptInterpreter ()),
+                     "12.50 EUR 3.00 USD 120 link text");
+
+    final String sPrefix = "<document " + NS + ">";
+    // A function only sees the global variables and its parameters
+    _assertError (sPrefix +
+                  "<function name='f'><return value='local' /></function>" +
+                  "<pageset><let name='local' value='1' /><text>#{f ()}</text></pageset></document>",
+                  null,
+                  "Undefined variable 'local'",
+                  null);
+    _assertError (sPrefix + "<function name='f'><return value='f ()' /></function><pageset><text>#{f ()}</text></pageset></document>",
+                  null,
+                  "Maximum function nesting depth",
+                  null);
+    _assertError (sPrefix + "<function name='f'><param name='a' /><return value='a' /></function><pageset><text>#{f ()}</text></pageset></document>",
+                  null,
+                  "requires the argument 'a'",
+                  null);
+    _assertError (sPrefix + "<function name='f'><return value='1' /></function><pageset><text>#{f (1)}</text></pageset></document>",
+                  null,
+                  "expects at most 0 argument(s)",
+                  null);
+    _assertError (sPrefix + "<function name='upper'><return value='1' /></function><pageset /></document>",
+                  null,
+                  "already exists",
+                  null);
+
+    // Parse time errors
+    for (final String sBody : new String [] { "<function name='f' />",
+                                              "<function name='1f'><return value='1' /></function>",
+                                              "<function name='f'><return value='1' /><let name='a' value='1' /></function>",
+                                              "<function name='f'><let name='a' value='1' /><param name='p' /><return value='1' /></function>",
+                                              "<function name='f'><text>x</text><return value='1' /></function>",
+                                              "<function name='f'><return value='1' /></function><function name='f'><return value='2' /></function>" })
+      try
+      {
+        PLScript.parse (sPrefix + sBody + "<pageset /></document>");
+        fail (sBody);
+      }
+      catch (final PLScriptException ex)
+      {
+        // expected
+      }
+  }
+
+  @Test
   public void testEscapeMarkup ()
   {
     final String sOriginal = "a*b**c__d_e`f~~g~h{color:#ff0000}i\\j\\*k{_}";

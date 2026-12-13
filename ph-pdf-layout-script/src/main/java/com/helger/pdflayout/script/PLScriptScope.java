@@ -46,6 +46,7 @@ final class PLScriptScope implements IPLExpressionContext
   private static final class Environment
   {
     private final PLScriptFunctionRegistry m_aFunctions;
+    private final ICommonsMap <String, IPLScriptFunction> m_aScriptFunctions = new CommonsHashMap <> ();
     private final Clock m_aClock;
     private Locale m_aLocale;
 
@@ -94,6 +95,19 @@ final class PLScriptScope implements IPLExpressionContext
   void setLocale (@NonNull final Locale aLocale)
   {
     m_aEnv.m_aLocale = aLocale;
+  }
+
+  /**
+   * Define a function of the script for the whole evaluation.
+   *
+   * @param sName
+   *        The function name. May not be <code>null</code>.
+   * @param aFunction
+   *        The function. May not be <code>null</code>.
+   */
+  void defineFunction (@NonNull final String sName, @NonNull final IPLScriptFunction aFunction)
+  {
+    m_aEnv.m_aScriptFunctions.put (sName, aFunction);
   }
 
   void define (@NonNull final String sName, @Nullable final Object aValue)
@@ -159,7 +173,8 @@ final class PLScriptScope implements IPLExpressionContext
   @Nullable
   public IPLScriptFunction getFunction (@NonNull final String sName)
   {
-    return m_aEnv.m_aFunctions.getFunction (sName);
+    final IPLScriptFunction ret = m_aEnv.m_aScriptFunctions.get (sName);
+    return ret != null ? ret : m_aEnv.m_aFunctions.getFunction (sName);
   }
 
   @NonNull

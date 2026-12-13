@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -160,6 +161,7 @@ final class PLScriptEvaluator
   private final PLScriptInterpreter m_aInterpreter;
   private PLScriptScope m_aGlobalScope;
   private int m_nMacroDepth;
+  private int m_nFunctionDepth;
   /** The content height of the page set that is evaluated, for keep-together */
   private float m_fPageContentHeight;
   /** The font families declared in the script */
@@ -1872,6 +1874,78 @@ final class PLScriptEvaluator
   }
 
   /**
+   * Call a function of the script: the parameters are bound to the arguments, the local variables
+   * are evaluated in order and the value of the return expression is the result. Like a macro, a
+   * function only sees the global variables and its parameters.
+   */
+  @Nullable
+  private Object _callFunction (final PLScript.@NonNull ScriptFunction aFunction, @NonNull final List <Object> aArgs)
+  {
+    final String sName = aFunction.getName ();
+    if (m_nFunctionDepth >= MAX_MACRO_DEPTH)
+      throw new PLScriptException ("Maximum function nesting depth of " + MAX_MACRO_DEPTH + " exceeded in '" + sName + "'");
+    final ICommonsOrderedMap <String, PLScript.MacroParam> aParams = aFunction.getParams ();
+    if (aArgs.size () > aParams.size ())
+      throw new PLScriptException ("Function '" +
+                                   sName +
+                                   "' expects at most " +
+                                   aParams.size () +
+                                   " argument(s) but got " +
+                                   aArgs.size ());
+    m_nFunctionDepth++;
+    try
+    {
+      final PLScriptScope aScope = m_aGlobalScope.createChild ();
+      int nIndex = 0;
+      for (final PLScript.MacroParam aParam : aParams.values ())
+      {
+        if (nIndex < aArgs.size ())
+          aScope.define (aParam.getName (), aArgs.get (nIndex));
+        else
+          if (aParam.getDefault () != null)
+            aScope.define (aParam.getName (), m_aScript.getExpression (aParam.getDefault ()).evaluate (aScope));
+          else
+            if (aParam.isRequired ())
+              throw new PLScriptException ("Function '" + sName + "' requires the argument '" + aParam.getName () + "'");
+            else
+              aScope.define (aParam.getName (), null);
+        nIndex++;
+      }
+      for (final String [] aLet : aFunction.getLets ())
+        aScope.define (aLet[0], m_aScript.getExpression (aLet[1]).evaluate (aScope));
+      return m_aScript.getExpression (aFunction.getReturn ()).evaluate (aScope);
+    }
+    catch (final PLScriptException ex)
+    {
+      if (ex.getDetailMessage ().startsWith ("Function '") || ex.getDetailMessage ().startsWith ("Maximum function"))
+        throw ex;
+      throw new PLScriptException ("Function '" + sName + "': " + ex.getDetailMessage (), ex);
+    }
+    finally
+    {
+      m_nFunctionDepth--;
+    }
+  }
+
+  /**
+   * Make the functions of the script available in expressions. They may not replace a built-in
+   * function or a function of the interpreter.
+   */
+  private void _defineFunctions ()
+  {
+    for (final PLScript.ScriptFunction aFunction : m_aScript.getAllFunctions ().values ())
+    {
+      if (m_aInterpreter.getFunctionRegistry ().getFunction (aFunction.getName ()) != null)
+        throw PLScriptException.createForElement ("The function '" +
+                                                  aFunction.getName () +
+                                                  "' already exists as built-in function or function of the interpreter",
+                                                  aFunction.getPath (),
+                                                  null);
+      m_aGlobalScope.defineFunction (aFunction.getName (), (c, a) -> _callFunction (aFunction, a));
+    }
+  }
+
+  /**
    * Define the parameters of the document: a value of the data is used, merged with the default if
    * both are maps; otherwise the default.
    */
@@ -1934,6 +2008,7 @@ final class PLScriptEvaluator
                                                m_aInterpreter.getClock ());
     if (aData != null)
       aData.forEach (m_aGlobalScope::define);
+    _defineFunctions ();
     _defineParams (aData);
     _resolveFontFamilies ();
 
@@ -2012,12 +2087,13 @@ final class PLScriptEvaluator
         case PLScript.ELEMENT_STYLE:
         case PLScript.ELEMENT_MACRO:
         case PLScript.ELEMENT_FONT_FAMILY:
+        case PLScript.ELEMENT_FUNCTION:
           if (e.getParent () != aRoot)
             throw new PLScriptException ("<" + sName + "> is only allowed directly in <document>");
           // Already handled when parsing
           break;
         default:
-          throw new PLScriptException ("Only <pageset>, <watermark>, <outline>, <style>, <macro>, <font-family> and control elements are allowed in <document>, but found <" +
+          throw new PLScriptException ("Only <pageset>, <watermark>, <outline>, <style>, <macro>, <function>, <font-family> and control elements are allowed in <document>, but found <" +
                                        sName +
                                        ">");
       }
