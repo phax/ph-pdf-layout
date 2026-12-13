@@ -592,6 +592,9 @@ public abstract class AbstractPLText <IMPLTYPE extends AbstractPLText <IMPLTYPE>
     aNewText._setCleanedText (sTextContent);
     // Set this explicitly after setBasicDataFrom!
     aNewText.setVertSplittable (bSplittableCopy);
+    // The prepared lines contain the text as it is shown, with the placeholders already resolved
+    // (escapes removed), so replacing again could turn an escaped placeholder into a real one
+    aNewText.setReplacePlaceholder (false);
 
     // Set min width/max width from source
     // Don't use the height, because on vertically split elements, the height is

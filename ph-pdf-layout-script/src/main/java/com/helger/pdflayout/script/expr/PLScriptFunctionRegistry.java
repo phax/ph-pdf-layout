@@ -268,6 +268,81 @@ public class PLScriptFunctionRegistry
     }
   }
 
+  /**
+   * The length of a replacement after the references to groups are expanded, like
+   * {@link Matcher#appendReplacement(StringBuilder, String)} does: <code>$n</code>,
+   * <code>${name}</code> and <code>\\x</code>. Invalid references are counted as text;
+   * <code>appendReplacement</code> rejects them afterwards.
+   */
+  private static long _getReplacementLength (@NonNull final Matcher aMatcher, @NonNull final String sReplacement)
+  {
+    long ret = 0;
+    final int nLen = sReplacement.length ();
+    int i = 0;
+    while (i < nLen)
+    {
+      final char c = sReplacement.charAt (i);
+      if (c == '\\' && i + 1 < nLen)
+      {
+        ret++;
+        i += 2;
+      }
+      else
+        if (c == '$' && i + 1 < nLen)
+        {
+          final char cNext = sReplacement.charAt (i + 1);
+          if (cNext == '{')
+          {
+            final int nEnd = sReplacement.indexOf ('}', i + 2);
+            if (nEnd < 0)
+              return ret + nLen - i;
+            try
+            {
+              final String sGroup = aMatcher.group (sReplacement.substring (i + 2, nEnd));
+              ret += sGroup == null ? 0 : sGroup.length ();
+            }
+            catch (final IllegalArgumentException ex)
+            {
+              // Unknown group name - rejected by appendReplacement
+              return ret + nLen - i;
+            }
+            i = nEnd + 1;
+          }
+          else
+            if (cNext >= '0' && cNext <= '9')
+            {
+              // The longest group number that exists, like Matcher does
+              int nGroup = cNext - '0';
+              int j = i + 2;
+              while (j < nLen && sReplacement.charAt (j) >= '0' && sReplacement.charAt (j) <= '9')
+              {
+                final int nNew = nGroup * 10 + (sReplacement.charAt (j) - '0');
+                if (nNew > aMatcher.groupCount ())
+                  break;
+                nGroup = nNew;
+                j++;
+              }
+              if (nGroup > aMatcher.groupCount ())
+                return ret + nLen - i;
+              final String sGroup = aMatcher.group (nGroup);
+              ret += sGroup == null ? 0 : sGroup.length ();
+              i = j;
+            }
+            else
+            {
+              ret++;
+              i++;
+            }
+        }
+        else
+        {
+          ret++;
+          i++;
+        }
+    }
+    return ret;
+  }
+
   @NonNull
   private static PLScriptException _getRegexTooComplex (@NonNull final String sFunction, @NonNull final StackOverflowError ex)
   {
@@ -415,10 +490,16 @@ public class PLScriptFunctionRegistry
       {
         final Matcher aMatcher = aPattern.matcher (new DurationCheckingCharSequence (PLScriptValues.getAsString (a.get (0)), c));
         final StringBuilder aSB = new StringBuilder ();
+        int nLastEnd = 0;
         while (aMatcher.find ())
         {
+          // Check the exact length before the groups are expanded
+          PLScriptValues.checkStringLength (c,
+                                            (long) aSB.length () +
+                                               (aMatcher.start () - nLastEnd) +
+                                               _getReplacementLength (aMatcher, sReplacement));
           aMatcher.appendReplacement (aSB, sReplacement);
-          PLScriptValues.checkStringLength (c, aSB.length ());
+          nLastEnd = aMatcher.end ();
         }
         aMatcher.appendTail (aSB);
         PLScriptValues.checkStringLength (c, aSB.length ());
@@ -497,10 +578,8 @@ public class PLScriptFunctionRegistry
         throw new PLScriptException ("Function 'repeat' requires a count >= 0");
       final String sValue = PLScriptValues.getAsString (a.get (0));
       PLScriptValues.checkStringLength (c, (long) sValue.length () * nCount);
-      final StringBuilder aSB = new StringBuilder (sValue.length () * nCount);
-      for (int i = 0; i < nCount; ++i)
-        aSB.append (sValue);
-      return aSB.toString ();
+      // Returns immediately for an empty string
+      return sValue.repeat (nCount);
     });
     register ("concat", (c, a) -> {
       final StringBuilder aSB = new StringBuilder ();
@@ -870,7 +949,9 @@ public class PLScriptFunctionRegistry
     });
     register ("escapeMarkup", (c, a) -> {
       _checkArgCount ("escapeMarkup", a, 1, 1);
-      return PLRawMarkup.escapeMarkup (PLScriptValues.getAsString (a.get (0)));
+      final String sValue = PLScriptValues.getAsString (a.get (0));
+      PLScriptValues.checkStringLength (c, PLRawMarkup.getEscapedMarkupLength (sValue));
+      return PLRawMarkup.escapeMarkup (sValue);
     });
     register ("raw", (c, a) -> {
       _checkArgCount ("raw", a, 1, 1);

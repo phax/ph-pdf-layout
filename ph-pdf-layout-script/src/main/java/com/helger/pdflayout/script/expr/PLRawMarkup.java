@@ -50,6 +50,44 @@ public final class PLRawMarkup
   }
 
   /**
+   * @param sValue
+   *        The value. May not be <code>null</code>.
+   * @return The length of {@link #escapeMarkup(String)} of the value, without creating it.
+   */
+  public static long getEscapedMarkupLength (@NonNull final String sValue)
+  {
+    long ret = 0;
+    final int nLen = sValue.length ();
+    for (int i = 0; i < nLen; ++i)
+    {
+      final char c = sValue.charAt (i);
+      switch (c)
+      {
+        case '\\':
+        case '*':
+        case '_':
+        case '`':
+        case '{':
+        case '}':
+          ret += 2;
+          break;
+        case '~':
+          if (i + 1 < nLen && sValue.charAt (i + 1) == '~')
+          {
+            ret += 3;
+            i++;
+          }
+          else
+            ret++;
+          break;
+        default:
+          ret++;
+      }
+    }
+    return ret;
+  }
+
+  /**
    * Escape a value so that the rich text markup parser shows it literally.
    *
    * @param sValue

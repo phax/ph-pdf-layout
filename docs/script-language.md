@@ -757,7 +757,7 @@ Exceeding a limit ends the evaluation with a `PLScriptException`:
 | Duration of one call of a script `<function>` / of all calls | 5 / 60 seconds | `setMaxFunctionDuration`, `setMaxTotalFunctionDuration` |
 | Length of a string created by an expression | 10,000,000 characters | `setMaxStringLength` |
 | Size of a list created by an expression | 1,000,000 elements | `setMaxListSize` |
-| Number of created elements | 500,000 | `setMaxElementCount` |
+| Number of created elements (including the blocks of `<richtext-blocks>`) | 500,000 | `setMaxElementCount` |
 | Size of an image file or data URL | 10 MB | `setMaxResourceSize` |
 | Pixels of an image (checked before decoding) | 50,000,000 | `setMaxImagePixels` |
 | Digits and exponent of a number | 1,000 | fixed (`PLScriptValues.MAX_NUMBER_DIGITS`) |

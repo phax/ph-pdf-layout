@@ -63,6 +63,21 @@ public final class PLPlaceholderHelperTest
     assertEquals ("total 5, 1", PLPlaceholderHelper.replace ("total TOTAL, ${a}", Map.of ("TOTAL", "5", "${a}", "1")));
   }
 
+  @Test (timeout = 5_000)
+  public void testLongTextsAreLinear ()
+  {
+    final int n = 200_000;
+    // No closing brace at all
+    final String sOpen = "$" + "{";
+    String s = sOpen.repeat (n);
+    assertEquals (s, PLPlaceholderHelper.replace (s, PLACEHOLDERS));
+    // One closing brace at the end
+    s = sOpen.repeat (n) + "}";
+    assertEquals (s, PLPlaceholderHelper.replace (s, PLACEHOLDERS));
+    // Escaped placeholders are still resolved after an unclosed one
+    assertEquals (sOpen + "x " + sOpen + "a}", PLPlaceholderHelper.replace (sOpen + "x $" + sOpen + "a}", PLACEHOLDERS));
+  }
+
   @Test
   public void testEscapedTextIsNeverReplaced ()
   {

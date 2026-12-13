@@ -20,11 +20,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Map;
+
+import javax.imageio.ImageIO;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -33,10 +37,16 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
+import com.helger.base.string.StringHex;
 import com.helger.collection.commons.CommonsLinkedHashMap;
 import com.helger.collection.commons.ICommonsOrderedMap;
 import com.helger.pdflayout.PageLayoutPDF;
+import com.helger.pdflayout.base.IPLRenderableObject;
+import com.helger.pdflayout.element.box.PLBox;
+import com.helger.pdflayout.element.vbox.PLVBox;
+import com.helger.pdflayout.richtext.element.PLRichText;
 import com.helger.pdflayout.script.expr.PLScriptFunctionRegistry;
+import com.helger.pdflayout.spec.EHorzAlignment;
 import com.helger.xml.microdom.IMicroDocument;
 import com.helger.xml.microdom.IMicroElement;
 import com.helger.xml.microdom.serialize.MicroReader;
@@ -241,6 +251,115 @@ public final class PLScriptRegressionTest
       assertTrue (ex.getMessage (), ex.getDetailMessage ().startsWith ("Failed to parse the script XML: "));
       assertTrue (ex.getMessage (), ex.getDetailMessage ().contains ("pageset"));
     }
+  }
+
+  @Test
+  public void testRichTextBlocksCountAsElements ()
+  {
+    final String sXML = _doc ("<richtext-blocks>#{raw (repeat ('-+x\\n', n))}</richtext-blocks>");
+    _assertError (new PLScriptInterpreter ().setMaxElementCount (100),
+                  sXML,
+                  Map.of ("n", Integer.valueOf (1000)),
+                  "Maximum number of 100 elements exceeded");
+    // The page set and the blocks element are elements too
+    new PLScriptInterpreter ().setMaxElementCount (100).createLayout (PLScript.parse (sXML), Map.of ("n", Integer.valueOf (98)));
+  }
+
+  @Test
+  public void testReplaceRegexChecksTheExpandedLength () throws Exception
+  {
+    // A trillion characters if the groups were expanded first
+    _assertError (new PLScriptInterpreter (),
+                  _doc ("<text>#{size (replaceRegex (repeat ('a', 1000000), '(.*)', repeat ('$1', 1000000)))}</text>"),
+                  null,
+                  "maximum string length");
+    // References to groups still work
+    final String sXML = _doc ("<text>#{replaceRegex ('abc', '(b)', '[$1]')} #{replaceRegex ('abc', '(?&lt;x&gt;b)', '&lt;$" +
+                              "{x}&gt;')} #{replaceRegex ('abc', 'b', '\\\\$')}</text>");
+    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML), null));
+    assertTrue (sText, sText.contains ("a[b]c a<b>c a$c"));
+  }
+
+  @Test
+  public void testEscapeMarkupChecksTheLength ()
+  {
+    _assertError (new PLScriptInterpreter ().setMaxStringLength (1000),
+                  _doc ("<text>#{size (escapeMarkup (repeat ('*', 501)))}</text>"),
+                  null,
+                  "maximum string length of 1000");
+  }
+
+  @Test
+  public void testPlaceholderAcrossValues () throws Exception
+  {
+    final String sPlaceholder = "$" + "{total-page-count}";
+    final String sXML = _doc ("<text replace-placeholders='true'>A #{a}#{b} #{a}{total-page-count} " +
+                              sPlaceholder +
+                              "</text>" +
+                              "<richtext replace-placeholders='true'>B #{a}#{b} #{a}{total-page-count} " +
+                              sPlaceholder +
+                              "</richtext>");
+    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
+                                                                            Map.of ("a", "$", "b", "{total-page-count}")));
+    assertTrue (sText, sText.contains ("A " + sPlaceholder + " " + sPlaceholder + " 1"));
+    assertTrue (sText, sText.contains ("B " + sPlaceholder + " " + sPlaceholder + " 1"));
+  }
+
+  @Test
+  public void testRichTextBlocksUseTextProperties ()
+  {
+    final PageLayoutPDF aPDF = new PLScriptInterpreter ().createLayout (PLScript.parse (_doc ("<richtext-blocks line-spacing='2' text-align='right'>Text\n-+item</richtext-blocks>")),
+                                                                        null);
+    final PLVBox aBlocks = (PLVBox) aPDF.getAllPageSets ().getFirstOrNull ().getAllElements ().get (0);
+    assertEquals (2, aBlocks.getRowCount ());
+    for (int i = 0; i < aBlocks.getRowCount (); ++i)
+    {
+      IPLRenderableObject <?> aElement = aBlocks.getRowAtIndex (i).getElement ();
+      // With align-to="available", right aligned text is in a full width box
+      if (aElement instanceof final PLBox aBox)
+        aElement = aBox.getElement ();
+      final PLRichText aRichText = (PLRichText) aElement;
+      assertEquals (2f, aRichText.getLineSpacing (), 0.0001f);
+      assertEquals (EHorzAlignment.RIGHT, aRichText.getHorzAlign ());
+    }
+  }
+
+  @Test
+  public void testDataURLSizeOfPercentEncoding () throws Exception
+  {
+    final ByteArrayOutputStream aBAOS = new ByteArrayOutputStream ();
+    ImageIO.write (new BufferedImage (4, 4, BufferedImage.TYPE_INT_RGB), "png", aBAOS);
+    final byte [] aBytes = aBAOS.toByteArray ();
+    final StringBuilder aSB = new StringBuilder ("data:image/png,");
+    for (final byte b : aBytes)
+      aSB.append ('%').append (StringHex.getHexStringLeadingZero (b & 0xff, 2));
+    final String sURL = aSB.toString ();
+    assertEquals (aBytes.length, PLScriptDataURL.getMaxDecodedLength (sURL));
+    assertEquals (6, PLScriptDataURL.getMaxDecodedLength ("data:;base64,QUJD\n REVG"));
+
+    // Three times longer than the image, but the image fits
+    new PLScriptInterpreter ().setMaxResourceSize (aBytes.length)
+                              .createLayout (PLScript.parse (_doc ("<image src='#{u}' />")), Map.of ("u", sURL));
+    _assertError (new PLScriptInterpreter ().setMaxResourceSize (aBytes.length - 1),
+                  _doc ("<image src='#{u}' />"),
+                  Map.of ("u", sURL),
+                  "is larger than the maximum");
+  }
+
+  @Test
+  public void testStrikeThroughAcrossValues () throws Exception
+  {
+    final String sXML = _doc ("<richtext>A #{a}#{b}#{c}#{d} B ~#{a}x</richtext>");
+    final String sText = _getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML),
+                                                                            Map.of ("a", "~", "b", "~secret", "c", "~", "d", "~")));
+    assertTrue (sText, sText.contains ("A ~~secret~~ B ~~x"));
+  }
+
+  @Test (timeout = 5_000)
+  public void testRepeatEmptyString () throws Exception
+  {
+    final String sXML = _doc ("<text>[#{repeat ('', 2147483647)}]</text>");
+    assertTrue (_getText (new PLScriptInterpreter ().createLayout (PLScript.parse (sXML), null)).contains ("[]"));
   }
 
   @Test

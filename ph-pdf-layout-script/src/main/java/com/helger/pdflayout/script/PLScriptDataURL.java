@@ -78,6 +78,43 @@ public final class PLScriptDataURL
   }
 
   /**
+   * Get the maximum number of bytes that the content of a data URL decodes to, without decoding it:
+   * Base64 needs 4 characters (without whitespace) for 3 bytes, a percent encoded byte needs 3
+   * characters and all other characters are one byte.
+   *
+   * @param sURL
+   *        The data URL. May not be <code>null</code>.
+   * @return The maximum number of bytes. 0 if the value is no valid data URL.
+   */
+  public static long getMaxDecodedLength (@NonNull final String sURL)
+  {
+    if (!isDataURL (sURL))
+      return 0;
+    final String sRest = sURL.trim ().substring (PREFIX.length ());
+    final int nComma = sRest.indexOf (',');
+    if (nComma < 0)
+      return 0;
+    final String sMediaType = sRest.substring (0, nComma).trim ();
+    final int nLen = sRest.length ();
+    if (sMediaType.toLowerCase (Locale.ROOT).endsWith (BASE64_MARKER))
+    {
+      long nChars = 0;
+      for (int i = nComma + 1; i < nLen; ++i)
+        if (!Character.isWhitespace (sRest.charAt (i)))
+          nChars++;
+      return (nChars + 3) / 4 * 3;
+    }
+    long nBytes = 0;
+    for (int i = nComma + 1; i < nLen; ++i)
+    {
+      if (sRest.charAt (i) == '%')
+        i += 2;
+      nBytes++;
+    }
+    return nBytes;
+  }
+
+  /**
    * Get the decoded content of a data URL. Base64 content may contain whitespace (e.g. line breaks
    * in an XML attribute), other content is percent decoded.
    *

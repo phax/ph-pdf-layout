@@ -83,9 +83,18 @@ public final class PLPlaceholderHelper
     String ret = sText;
     if (sText.indexOf (PLACEHOLDER_START) >= 0)
     {
+      // The longest key, so that long texts between "${" and "}" are not looked up
+      int nMaxKeyLength = 0;
+      if (aPlaceholders != null)
+        for (final String sKey : aPlaceholders.keySet ())
+          nMaxKeyLength = Math.max (nMaxKeyLength, sKey.length ());
+
       final int nLen = sText.length ();
       final StringBuilder aSB = new StringBuilder (nLen);
       int nIndex = 0;
+      // The index of the next '}' that was found, so that each part of the text is searched only
+      // once; -1 if there is none
+      int nNextClose = -2;
       while (nIndex < nLen)
       {
         if (sText.startsWith (ESCAPED_PLACEHOLDER_START, nIndex))
@@ -94,10 +103,13 @@ public final class PLPlaceholderHelper
           nIndex += ESCAPED_PLACEHOLDER_START.length ();
           continue;
         }
-        if (aPlaceholders != null && sText.startsWith (PLACEHOLDER_START, nIndex))
+        if (nMaxKeyLength > 0 && nNextClose != -1 && sText.startsWith (PLACEHOLDER_START, nIndex))
         {
-          final int nEnd = sText.indexOf ('}', nIndex + PLACEHOLDER_START.length ());
-          if (nEnd >= 0)
+          final int nSearchFrom = nIndex + PLACEHOLDER_START.length ();
+          if (nNextClose < nSearchFrom)
+            nNextClose = sText.indexOf ('}', nSearchFrom);
+          final int nEnd = nNextClose;
+          if (nEnd >= 0 && nEnd + 1 - nIndex <= nMaxKeyLength)
           {
             final String sValue = aPlaceholders.get (sText.substring (nIndex, nEnd + 1));
             if (sValue != null)
