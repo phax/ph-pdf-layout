@@ -51,6 +51,7 @@ import com.helger.pdflayout.base.PLElementWithSize;
 import com.helger.pdflayout.base.PLSplitResult;
 import com.helger.pdflayout.pdfbox.PDPageContentStreamWithCache;
 import com.helger.pdflayout.render.PLAnchorRegistry;
+import com.helger.pdflayout.render.PLRenderHelper;
 import com.helger.pdflayout.render.PagePreRenderContext;
 import com.helger.pdflayout.render.PageRenderContext;
 import com.helger.pdflayout.render.PreparationContext;
@@ -521,6 +522,9 @@ public class PLRichText extends AbstractPLInlineElement <PLRichText> implements
   {
     if (m_aPreparedLines == null || m_aPreparedLines.isEmpty ())
       return;
+
+    // Fill and border - like PLText
+    PLRenderHelper.fillAndRenderBorder (this, aCtx, 0f, 0f);
 
     final float fRenderLeft = aCtx.getStartLeft () + getOutlineLeft ();
     final float fRenderTop = aCtx.getStartTop () - getOutlineTop ();
